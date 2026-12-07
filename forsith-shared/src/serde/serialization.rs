@@ -9,7 +9,7 @@ pub trait OwnedSerializer: Serializer {
 }
 
 pub trait Serialize<T: ?Sized>: Serializer {
-    fn serialize<'a>(value: &T, target: &'a mut Self::Arg) -> Result<(), Self::Error>;
+    fn serialize(value: &T, target: &mut Self::Arg) -> Result<(), Self::Error>;
 }
 
 pub trait SerializeOwned<T: ?Sized>: OwnedSerializer + Serialize<T> {
@@ -25,13 +25,13 @@ where
     }
 }
 
-pub trait SeqSerialize: Serializer
-{
+pub trait SeqSerialize: Serializer {
     type Seq<'a>: SeqSerializer + Serializer<Error = Self::Error>
     where
         Self: 'a;
 
-    fn serialize_seq<'a>(len: Option<usize>, arg: &'a mut Self::Arg) -> Result<Self::Seq<'_>, Self::Error>;
+    fn serialize_seq(len: Option<usize>, arg: &mut Self::Arg)
+    -> Result<Self::Seq<'_>, Self::Error>;
 
     fn serialize_iter<'c, 'a, I, T>(
         iter: I,
@@ -81,10 +81,7 @@ pub trait SeqSerializeOwned: SeqSerialize + OwnedSerializer {
     }
 }
 
-impl<S> SeqSerializeOwned for S
-where
-    S: SeqSerialize + OwnedSerializer,
-{}
+impl<S> SeqSerializeOwned for S where S: SeqSerialize + OwnedSerializer {}
 
 pub trait SeqSerializer: Serializer {
     fn end(self) -> Result<(), Self::Error>;
@@ -95,7 +92,8 @@ pub trait MapSerialize: Serializer {
     where
         Self: 'a;
 
-    fn serialize_map(len: Option<usize>, arg: &mut Self::Arg) -> Result<Self::Map<'_>, Self::Error>;
+    fn serialize_map(len: Option<usize>, arg: &mut Self::Arg)
+    -> Result<Self::Map<'_>, Self::Error>;
 
     fn serialize_iter_map<'c, 'b, 'a, I, K: 'a + ?Sized, V: 'a + ?Sized>(
         iter: I,
@@ -120,8 +118,7 @@ pub trait MapSerialize: Serializer {
 }
 
 pub trait MapSerializeOwned: MapSerialize + OwnedSerializer {
-    fn serialize_map(&mut self, len: Option<usize>) -> Result<Self::Map<'_>, Self::Error>
-    {
+    fn serialize_map(&mut self, len: Option<usize>) -> Result<Self::Map<'_>, Self::Error> {
         <Self as MapSerialize>::serialize_map(len, self.target())
     }
 
@@ -147,10 +144,7 @@ pub trait MapSerializeOwned: MapSerialize + OwnedSerializer {
     }
 }
 
-impl<S> MapSerializeOwned for S
-where
-    S: MapSerialize + OwnedSerializer,
-{}
+impl<S> MapSerializeOwned for S where S: MapSerialize + OwnedSerializer {}
 
 pub trait MapSerializer: Serializer {
     type KeySerializer: Serializer<Error = Self::Error>;
@@ -159,10 +153,10 @@ pub trait MapSerializer: Serializer {
 
     fn end(self) -> Result<(), Self::Error>;
 
-    fn serialize_kv<'a, K: ?Sized, V: ?Sized>(
+    fn serialize_kv<K: ?Sized, V: ?Sized>(
         key: &K,
         value: &V,
-        arg: &'a mut Self::Arg,
+        arg: &mut Self::Arg,
     ) -> Result<(), Self::Error>
     where
         Self::KeySerializer: Serialize<K, Error = Self::Error>,
@@ -179,10 +173,7 @@ pub trait OwnedMapSerializer: MapSerializer + OwnedSerializer {
     }
 }
 
-impl<S> OwnedMapSerializer for S
-where
-    S: MapSerializer + OwnedSerializer,
-{}
+impl<S> OwnedMapSerializer for S where S: MapSerializer + OwnedSerializer {}
 
 impl<S, T> Serialize<[T]> for S
 where

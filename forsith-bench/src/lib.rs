@@ -1,4 +1,3 @@
-use core::time::Duration;
 use std::io::Write;
 
 use forsith_shared::escape;

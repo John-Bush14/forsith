@@ -2,8 +2,13 @@ use forsith_proc::{Deref, DerefMut};
 
 use super::serialization::{Serialize, Serializer};
 use crate::{
-    int::Num, serde::{
-        SerFormat, serialization::{MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer, SerializeOwned},
+    int::Num,
+    serde::{
+        SerFormat,
+        serialization::{
+            MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer,
+            SerializeOwned,
+        },
     },
 };
 use core::marker::PhantomData;
@@ -51,7 +56,9 @@ impl<W: Write> Serializer for JsonSerializer<W> {
 }
 
 impl<W: Write> OwnedSerializer for JsonSerializer<W> {
-    fn target(&mut self) -> &mut Self {self}
+    fn target(&mut self) -> &mut Self {
+        self
+    }
 }
 
 impl<W: Write> Serialize<str> for JsonSerializer<W> {
@@ -123,7 +130,9 @@ impl<W: Write> Serializer for JsonSeqSerializer<'_, W> {
 }
 
 impl<W: Write> OwnedSerializer for JsonSeqSerializer<'_, W> {
-    fn target(&mut self) -> &mut Self::Arg {self.0}
+    fn target(&mut self) -> &mut Self::Arg {
+        self.0
+    }
 }
 
 impl<W: Write, T> Serialize<T> for JsonSeqSerializer<'_, W>
@@ -147,7 +156,7 @@ impl<W: Write> Serializer for JsonKeySerializer<W> {
 
 impl<W: Write> Serialize<str> for JsonKeySerializer<W> {
     fn serialize(value: &str, writer: &mut W) -> Result<(), Self::Error> {
-        JsonSerializer {writer}.serialize(value)
+        JsonSerializer { writer }.serialize(value)
     }
 }
 
@@ -162,7 +171,9 @@ impl<W: Write> Serializer for JsonMapSerializer<'_, W> {
 }
 
 impl<W: Write> OwnedSerializer for JsonMapSerializer<'_, W> {
-    fn target(&mut self) -> &mut Self::Arg {self.serializer}
+    fn target(&mut self) -> &mut Self::Arg {
+        self.serializer
+    }
 }
 
 impl<W: Write> MapSerialize for JsonSerializer<W>
@@ -175,7 +186,7 @@ where
         Self: 'b;
 
     fn serialize_map(_len: Option<usize>, self_: &mut Self) -> Result<Self::Map<'_>, Self::Error> {
-        write!(self_.writer, "{{").map(|()| JsonMapSerializer {serializer: self_,})
+        write!(self_.writer, "{{").map(|()| JsonMapSerializer { serializer: self_ })
     }
 }
 
@@ -191,10 +202,10 @@ where
         write!(self.serializer.writer, "}}")
     }
 
-    fn serialize_kv<'a, K: ?Sized, V: ?Sized>(
+    fn serialize_kv<K: ?Sized, V: ?Sized>(
         key: &K,
         value: &V,
-        self_: &'a mut Self::Arg
+        self_: &mut Self::Arg,
     ) -> Result<(), Self::Error>
     where
         Self::KeySerializer: Serialize<K, Error = Self::Error>,
@@ -212,7 +223,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{serde::serialization::MapSerializeOwned , serialize_tests};
+    use crate::{serde::serialization::MapSerializeOwned, serialize_tests};
 
     serialize_tests! {
         JsonFormat {
@@ -252,11 +263,12 @@ mod tests {
 
         {
             let mut serializer = JsonSerializer::new(&mut output);
-            serializer.serialize_iter_map(
-                entries.iter().map(|(key, value)| (*key, value)),
-                Some(entries.len()),
-            )
-            .unwrap();
+            serializer
+                .serialize_iter_map(
+                    entries.iter().map(|(key, value)| (*key, value)),
+                    Some(entries.len()),
+                )
+                .unwrap();
         }
 
         assert_eq!(output, b"{\"hello\":42,}");

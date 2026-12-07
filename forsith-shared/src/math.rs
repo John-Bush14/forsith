@@ -1,4 +1,4 @@
-use core::{cmp::Ordering, time::Duration};
+use core::cmp::Ordering;
 
 use crate::rng::{Rng, SimpleRng};
 

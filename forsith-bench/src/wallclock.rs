@@ -1,7 +1,7 @@
 use crate::{Benchmark, Reporter};
 use forsith_proc::IsVariant;
+use forsith_shared::escape::{BRIGHT_BLACK as GREY, RESET};
 use forsith_shared::math::{Bootstrapper, least_squares};
-use forsith_shared::escape::{RESET, BRIGHT_BLACK as GREY, GREEN};
 use std::time::Duration;
 
 pub struct Wallclock {
@@ -40,7 +40,7 @@ impl Wallclock {
 }
 
 impl Benchmark for Wallclock {
-    fn bench(&mut self, id: &str, mut f: impl FnMut(), reporter: &Reporter) {
+    fn bench(&mut self, _id: &str, mut f: impl FnMut(), reporter: &Reporter) {
         reporter.start(&format!("Warming up for {:?}...", self.warmup_time));
 
         let mut iterations = 1u32;
