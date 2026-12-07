@@ -2,185 +2,217 @@ use forsith_proc::{Deref, DerefMut};
 
 use super::serialization::{Serialize, Serializer};
 use crate::{
-    int::Num,
-    serde::{
-        SerFormat,
-        serialization::{
-            MapSerialize, MapSerializer, SeqSerialize, SeqSerializer,
-        },
+    int::Num, serde::{
+        SerFormat, serialization::{MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer, SerializeOwned},
     },
 };
+use core::marker::PhantomData;
 use std::io::Write;
 
-pub struct JsonSerializer<'a, W: Write + 'a> {
+pub struct JsonSerializer<W: Write> {
     writer: W,
-    phantom: core::marker::PhantomData<&'a ()>,
 }
 
-impl<'a, W: Write + 'a> JsonSerializer<'a, W> {
-    pub const fn new(writer: W) -> JsonSerializer<'a, W> {
-        Self {
-            writer,
-            phantom: core::marker::PhantomData,
-        }
+impl<W: Write> JsonSerializer<W> {
+    pub const fn new(writer: W) -> Self {
+        Self { writer }
     }
 }
 
 pub struct JsonFormat;
 
 impl SerFormat for JsonFormat {
-    type Serializer<'a, W: Write + 'a> = JsonSerializer<'a, W>;
+    type Serializer<W: Write> = JsonSerializer<W>;
 
     type Error = std::io::Error;
 
-    fn serialize<'a, T: ?Sized, W: Write + 'a>(value: &T, writer: W) -> Result<(), Self::Error>
+    fn serialize<T: ?Sized, W: Write>(value: &T, writer: W) -> Result<(), Self::Error>
     where
-        Self::Serializer<'a, W>: Serialize<T> + Serializer<Error = std::io::Error>,
+        Self::Serializer<W>: SerializeOwned<T> + Serializer<Error = std::io::Error>,
     {
         let mut serializer = JsonSerializer::new(writer);
         serializer.serialize(value)
     }
-}
 
-impl<W: Write> Serializer for JsonSerializer<'_, W> {
-    type Error = std::io::Error;
-}
-
-impl<W: Write> Serialize<str> for JsonSerializer<'_, W> {
-    fn serialize(&mut self, value: &str) -> Result<(), Self::Error> {
-        write!(self.writer, "\"{value}\"")
+    fn serialize_to_vec<T: ?Sized>(value: &T) -> Result<Vec<u8>, Self::Error>
+    where
+        Self::Serializer<Vec<u8>>: Serialize<T>,
+    {
+        let mut serializer = JsonSerializer::new(Vec::new());
+        serializer.serialize(value)?;
+        Ok(serializer.writer)
     }
 }
 
-impl<W: Write, N: Num> Serialize<N> for JsonSerializer<'_, W>
+impl<W: Write> Serializer for JsonSerializer<W> {
+    type Error = std::io::Error;
+
+    type Arg = Self;
+}
+
+impl<W: Write> OwnedSerializer for JsonSerializer<W> {
+    fn target(&mut self) -> &mut Self {self}
+}
+
+impl<W: Write> Serialize<str> for JsonSerializer<W> {
+    fn serialize(value: &str, self_: &mut Self) -> Result<(), Self::Error> {
+        write!(self_.writer, "\"{value}\"")
+    }
+}
+
+impl<W: Write, N: Num> Serialize<N> for JsonSerializer<W>
 where
     u64: From<N>,
 {
-    fn serialize(&mut self, value: &N) -> Result<(), Self::Error> {
-        write!(self.writer, "{value}")
+    fn serialize(value: &N, self_: &mut Self) -> Result<(), Self::Error> {
+        write!(self_.writer, "{value}")
     }
 }
 
-impl<W: Write> Serialize<bool> for JsonSerializer<'_, W> {
-    fn serialize(&mut self, value: &bool) -> Result<(), Self::Error> {
-        write!(self.writer, "{value}")
+impl<W: Write> Serialize<bool> for JsonSerializer<W> {
+    fn serialize(value: &bool, self_: &mut Self) -> Result<(), Self::Error> {
+        write!(self_.writer, "{value}")
     }
 }
 
-impl<W: Write> Serialize<()> for JsonSerializer<'_, W> {
-    fn serialize(&mut self, _value: &()) -> Result<(), Self::Error> {
-        write!(self.writer, "null")
+impl<W: Write> Serialize<()> for JsonSerializer<W> {
+    fn serialize((): &(), self_: &mut Self) -> Result<(), Self::Error> {
+        write!(self_.writer, "null")
     }
 }
 
-impl<W: Write, T> Serialize<Option<T>> for JsonSerializer<'_, W>
+impl<W: Write, T> Serialize<Option<T>> for JsonSerializer<W>
 where
     Self: Serialize<T>,
 {
-    fn serialize(&mut self, value: &Option<T>) -> Result<(), Self::Error> {
+    fn serialize(value: &Option<T>, self_: &mut Self::Arg) -> Result<(), Self::Error> {
         match value {
-            Some(v) => self.serialize(v),
-            None => <Self as Serialize<()>>::serialize(self, &()),
+            Some(v) => <Self as Serialize<T>>::serialize(v, self_),
+            None => <Self as Serialize<()>>::serialize(&(), self_),
         }
     }
 }
 
 #[derive(Deref, DerefMut)]
-struct JsonSeqSerializer<'b, 'a, W: Write + 'a>(&'b mut JsonSerializer<'a, W>);
+pub struct JsonSeqSerializer<'b, W: Write>(&'b mut JsonSerializer<W>);
 
-impl<'a, W: Write + 'a> SeqSerialize for JsonSerializer<'a, W>
+impl<W: Write> SeqSerialize for JsonSerializer<W>
 where
-    Self: Serializer<Error = std::io::Error>,
+    Self: Serializer<Error = std::io::Error, Arg = Self>,
 {
-    type Seq<'b> = JsonSeqSerializer<'b, 'a, W>
+    type Seq<'b>
+        = JsonSeqSerializer<'b, W>
     where
         Self: 'b;
 
-    fn serialize_seq(&mut self, _len: Option<usize>) -> Result<Self::Seq<'_>, Self::Error> {
-        write!(self.writer, "[").map(|()| JsonSeqSerializer(self))
+    fn serialize_seq(_len: Option<usize>, self_: &mut Self) -> Result<Self::Seq<'_>, Self::Error> {
+        write!(self_.writer, "[").map(|()| JsonSeqSerializer(self_))
     }
 }
 
-impl<W: Write> SeqSerializer for JsonSeqSerializer<'_, '_, W> {
+impl<W: Write> SeqSerializer for JsonSeqSerializer<'_, W> {
     fn end(mut self) -> Result<(), Self::Error> {
         write!(self.writer, "]")
     }
 }
 
-impl<'b, 'a, W: Write + 'a> Serializer for JsonSeqSerializer<'b, 'a, W> {
+impl<W: Write> Serializer for JsonSeqSerializer<'_, W> {
     type Error = std::io::Error;
+
+    type Arg = JsonSerializer<W>;
 }
 
-impl<'b, 'a, W: Write + 'a, T> Serialize<T> for JsonSeqSerializer<'b, 'a, W>
+impl<W: Write> OwnedSerializer for JsonSeqSerializer<'_, W> {
+    fn target(&mut self) -> &mut Self::Arg {self.0}
+}
+
+impl<W: Write, T> Serialize<T> for JsonSeqSerializer<'_, W>
 where
-    Self: Serializer<Error = std::io::Error>,
-    JsonSerializer<'a, W>: Serialize<T> + Serializer<Error = std::io::Error>,
+    Self: Serializer<Error = std::io::Error, Arg = JsonSerializer<W>>,
+    JsonSerializer<W>: Serialize<T> + Serializer<Error = std::io::Error>,
 {
-    fn serialize(&mut self, value: &T) -> Result<(), Self::Error> {
-        self.0.serialize(value)?;
-        self.0.writer.write_all(b",")
+    fn serialize(value: &T, self_: &mut JsonSerializer<W>) -> Result<(), Self::Error> {
+        self_.serialize(value)?;
+        self_.writer.write_all(b",")
     }
 }
 
-pub struct JsonKeySerializer<'b, 'a, W: Write + 'a>(&'b mut JsonSerializer<'a, W>);
+pub struct JsonKeySerializer<W: Write>(PhantomData<W>);
 
-impl<'b, 'a, W: Write + 'a> Serializer for JsonKeySerializer<'b, 'a, W> {
+impl<W: Write> Serializer for JsonKeySerializer<W> {
     type Error = std::io::Error;
+
+    type Arg = W;
 }
 
-impl<'b, 'a, W: Write + 'a> Serialize<str> for JsonKeySerializer<'b, 'a, W> {
-    fn serialize(&mut self, value: &str) -> Result<(), Self::Error> {
-        self.0.serialize(value)
+impl<W: Write> Serialize<str> for JsonKeySerializer<W> {
+    fn serialize(value: &str, writer: &mut W) -> Result<(), Self::Error> {
+        JsonSerializer {writer}.serialize(value)
     }
 }
 
-impl<'a, W: Write + 'a> MapSerialize for JsonSerializer<'a, W>
+pub struct JsonMapSerializer<'b, W: Write> {
+    serializer: &'b mut JsonSerializer<W>,
+}
+
+impl<W: Write> Serializer for JsonMapSerializer<'_, W> {
+    type Error = std::io::Error;
+
+    type Arg = JsonSerializer<W>;
+}
+
+impl<W: Write> OwnedSerializer for JsonMapSerializer<'_, W> {
+    fn target(&mut self) -> &mut Self::Arg {self.serializer}
+}
+
+impl<W: Write> MapSerialize for JsonSerializer<W>
 where
-    Self: Serializer<Error = std::io::Error>,
+    Self: Serializer<Error = std::io::Error, Arg = Self>,
 {
-    type Map<'b> = &'b mut JsonSerializer<'a, W>
+    type Map<'b>
+        = JsonMapSerializer<'b, W>
     where
         Self: 'b;
 
-    fn serialize_map(&mut self, _len: Option<usize>) -> Result<Self::Map<'_>, Self::Error> {
-        write!(self.writer, "{{").map(|()| self)
+    fn serialize_map(_len: Option<usize>, self_: &mut Self) -> Result<Self::Map<'_>, Self::Error> {
+        write!(self_.writer, "{{").map(|()| JsonMapSerializer {serializer: self_,})
     }
 }
 
-impl<'a, W: Write> MapSerializer for &'a mut JsonSerializer<'a, W> {
-    type KeySerializer<'b> = JsonKeySerializer<'b, 'a, W>
-    where
-        Self: 'b;
+impl<W: Write> MapSerializer for JsonMapSerializer<'_, W>
+where
+    JsonKeySerializer<W>: Serializer<Arg = W, Error = std::io::Error>,
+{
+    type KeySerializer = JsonKeySerializer<W>;
 
-    type ValueSerializer<'b> = JsonSerializer<'b, W>
-    where
-        Self: 'b;
-
-    type Error = std::io::Error;
+    type ValueSerializer = JsonSerializer<W>;
 
     fn end(self) -> Result<(), Self::Error> {
-        write!(self.writer, "}}")
+        write!(self.serializer.writer, "}}")
     }
 
-    fn serialize_kv<'c, K: ?Sized, V: ?Sized>(&'c mut self, key: &K, value: &V) -> Result<&mut Self, Self::Error>
+    fn serialize_kv<'a, K: ?Sized, V: ?Sized>(
+        key: &K,
+        value: &V,
+        self_: &'a mut Self::Arg
+    ) -> Result<(), Self::Error>
     where
-        for<'b> JsonKeySerializer<'b, 'a, W>: Serialize<K> + Serializer<Error = Self::Error>,
-        for<'b> JsonSerializer<'b, W>: Serialize<V> + Serializer<Error = Self::Error>,
+        Self::KeySerializer: Serialize<K, Error = Self::Error>,
+        Self::ValueSerializer: Serialize<V, Error = Self::Error>,
     {
-        JsonKeySerializer(self).serialize(key)?;
-        write!(self.writer, ":")?;
-        self.serialize(value)?;
-        write!(self.writer, ",")?;
+        JsonKeySerializer::serialize(key, &mut self_.writer)?;
+        self_.writer.write_all(b":")?;
+        self_.serialize(value)?;
+        self_.writer.write_all(b",")?;
 
-        Ok(self)
+        Ok(())
     }
-
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serialize_tests;
+    use crate::{serde::serialization::MapSerializeOwned , serialize_tests};
 
     serialize_tests! {
         JsonFormat {
@@ -202,9 +234,26 @@ mod tests {
 
         {
             let mut serializer = JsonSerializer::new(&mut output);
-            MapSerialize::serialize_iter(
-                &mut serializer,
+            <JsonSerializer<_> as MapSerialize>::serialize_iter_map(
                 entries.iter().map(|(key, value)| (key, value)),
+                Some(entries.len()),
+                &mut serializer,
+            )
+            .unwrap();
+        }
+
+        assert_eq!(output, b"{\"hello\":42,}");
+    }
+
+    #[test]
+    fn test_serialize_map_with_str_key() {
+        let entries = [("hello", 42u64)];
+        let mut output = Vec::new();
+
+        {
+            let mut serializer = JsonSerializer::new(&mut output);
+            serializer.serialize_iter_map(
+                entries.iter().map(|(key, value)| (*key, value)),
                 Some(entries.len()),
             )
             .unwrap();

@@ -7,22 +7,17 @@ pub mod serialization;
 pub mod json;
 
 pub trait SerFormat {
-    type Serializer<'a, W: Write + 'a>: Serializer<Error = Self::Error>;
+    type Serializer<W: Write>: Serializer<Error = Self::Error>;
 
     type Error;
 
-    fn serialize<'a, T: ?Sized, W: Write + 'a>(value: &T, writer: W) -> Result<(), Self::Error>
+    fn serialize<T: ?Sized, W: Write>(value: &T, writer: W) -> Result<(), Self::Error>
     where
-        Self::Serializer<'a, W>: Serialize<T> + Serializer<Error = Self::Error>;
+        Self::Serializer<W>: Serialize<T> + Serializer<Error = Self::Error>;
 
-    fn serialize_to_vec<'a, T: ?Sized>(value: &T) -> Result<Vec<u8>, Self::Error>
+    fn serialize_to_vec<T: ?Sized>(value: &T) -> Result<Vec<u8>, Self::Error>
     where
-        for<'b> Self::Serializer<'b, &'b mut Vec<u8>>: Serialize<T>,
-    {
-        let mut vec = Vec::new();
-        Self::serialize(value, &mut vec)?;
-        Ok(vec)
-    }
+        Self::Serializer<Vec<u8>>: Serialize<T>;
 }
 
 #[macro_export]
