@@ -7,7 +7,6 @@ use crate::{
         SerFormat,
         serialization::{
             MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer,
-            SerializeOwned,
         },
     },
 };
@@ -33,7 +32,7 @@ impl SerFormat for JsonFormat {
 
     fn serialize<T: ?Sized, W: Write>(value: &T, writer: W) -> Result<(), Self::Error>
     where
-        Self::Serializer<W>: SerializeOwned<T> + Serializer<Error = std::io::Error>,
+        Self::Serializer<W>: Serialize<T> + OwnedSerializer + Serializer<Error = std::io::Error>,
     {
         let mut serializer = JsonSerializer::new(writer);
         serializer.serialize(value)
@@ -223,7 +222,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{serde::serialization::MapSerializeOwned, serialize_tests};
+    use crate::serialize_tests;
 
     serialize_tests! {
         JsonFormat {
@@ -245,12 +244,12 @@ mod tests {
 
         {
             let mut serializer = JsonSerializer::new(&mut output);
-            <JsonSerializer<_> as MapSerialize>::serialize_iter_map(
-                entries.iter().map(|(key, value)| (key, value)),
-                Some(entries.len()),
-                &mut serializer,
-            )
-            .unwrap();
+            serializer
+                .serialize_iter_map(
+                    entries.iter().map(|(key, value)| (key, value)),
+                    Some(entries.len()),
+                )
+                .unwrap();
         }
 
         assert_eq!(output, b"{\"hello\":42,}");
