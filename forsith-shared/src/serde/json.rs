@@ -2,16 +2,14 @@ use forsith_proc::{Deref, DerefMut};
 
 use super::serialization::{Serialize, Serializer};
 use crate::{
-    int::Num,
-    serde::{
-        SerFormat,
-        serialization::{
+    int::Num, serde::{
+        SerFormat, deserialization::{Deserialize, DeserializeOptional, Deserializer, MapDeserialize, MapDeserializer, OwnedDeserializer, SeqDeserialize}, serialization::{
             MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer,
         },
     },
 };
-use core::marker::PhantomData;
-use std::io::Write;
+use core::{marker::PhantomData, str::FromStr};
+use std::io::{Write};
 
 pub struct JsonSerializer<W: Write> {
     writer: W,
@@ -102,8 +100,7 @@ where
 #[derive(Deref, DerefMut)]
 pub struct JsonSeqSerializer<'b, W: Write>(&'b mut W);
 
-impl<W: Write> SeqSerialize for JsonSerializer<W>
-{
+impl<W: Write> SeqSerialize for JsonSerializer<W> {
     type Seq<'b>
         = JsonSeqSerializer<'b, W>
     where
@@ -216,10 +213,272 @@ where
     }
 }
 
+pub struct JsonDeserializer<'a>(&'a str);
+
+impl<'a> Deserializer for JsonDeserializer<'a> {
+    type Error = std::io::Error;
+
+    type Arg = &'a str;
+}
+
+impl OwnedDeserializer for JsonDeserializer<'_> {
+    fn arg(&mut self) -> &mut Self::Arg {
+        &mut self.0
+    }
+}
+
+impl<'a> JsonDeserializer<'a> {
+    #[must_use]
+    pub const fn new(input: &'a str) -> Self {
+        Self(input)
+    }
+
+    fn skip_whitespace(arg: &mut &'a str) {
+        while let Some(c) = arg.chars().next() {
+            if c.is_whitespace() {
+                *arg = &arg[c.len_utf8()..];
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+impl<'a> Deserialize<&'a str> for JsonDeserializer<'a> {
+    fn deserialize(arg: &mut Self::Arg) -> Result<&'a str, Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if !arg.starts_with('"') {
+            return Err(std::io::Error::other("Expected starting quote for string"));
+        }
+
+        let end = arg[1..]
+            .find('"')
+            .ok_or_else(|| std::io::Error::other("No ending quote found"))?
+            + 1;
+
+        let result = &arg[1..end];
+        *arg = &arg[end + 1..];
+        Ok(result)
+    }
+}
+
+impl<'a> Deserialize<bool> for JsonDeserializer<'a> {
+    fn deserialize(arg: &mut Self::Arg) -> Result<bool, Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if arg.starts_with("true") {
+            *arg = &arg[4..];
+            Ok(true)
+        } else if arg.starts_with("false") {
+            *arg = &arg[5..];
+            Ok(false)
+        } else {
+            Err(std::io::Error::other("Expected 'true' or 'false' for boolean"))
+        }
+    }
+}
+
+impl<'a> Deserialize<()> for JsonDeserializer<'a> {
+    fn deserialize(arg: &mut Self::Arg) -> Result<(), Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if arg.starts_with("null") {
+            *arg = &arg[4..];
+            Ok(())
+        } else {
+            Err(std::io::Error::other("Expected 'null' for unit"))
+        }
+    }
+}
+
+impl<'a, T> Deserialize<Option<T>> for JsonDeserializer<'a>
+where
+    Self: Deserialize<T> + Deserializer<Error = std::io::Error, Arg = &'a str>,
+{
+    fn deserialize(arg: &mut Self::Arg) -> Result<Option<T>, Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if arg.starts_with("null") {
+            *arg = &arg[4..];
+            Ok(None)
+        } else {
+            let value = <Self as Deserialize<T>>::deserialize(arg)?;
+            Ok(Some(value))
+        }
+    }
+}
+
+impl<N> Deserialize<N> for JsonDeserializer<'_>
+where
+    N: FromStr + Num
+{
+    fn deserialize(arg: &mut Self::Arg) -> Result<N, Self::Error> {
+        Self::skip_whitespace(arg);
+
+        let end = arg
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(arg.len());
+
+        if end == 0 {
+            return Err(std::io::Error::other("Expected a number"));
+        }
+
+        let number_str = &arg[..end];
+        let number = number_str
+            .parse::<N>()
+            .map_err(|_| std::io::Error::other("Failed to parse number"))?;
+
+        *arg = &arg[end..];
+        Ok(number)
+    }
+}
+
+impl SeqDeserialize for JsonDeserializer<'_> {
+    type Seq<'b>
+        = JsonSeqDeserializer<'b>
+    where
+        Self: 'b;
+
+    fn deserialize_seq(arg: &mut Self::Arg) -> Result<(Self::Seq<'_>, Option<usize>), Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if !arg.starts_with('[') {
+            return Err(std::io::Error::other(
+                "Expected starting bracket for sequence",
+            ));
+        }
+
+        *arg = &arg[1..];
+        Ok((JsonSeqDeserializer(arg), None))
+    }
+}
+
+pub struct JsonSeqDeserializer<'a>(&'a str);
+
+impl OwnedDeserializer for JsonSeqDeserializer<'_> {
+    fn arg(&mut self) -> &mut Self::Arg {
+        &mut self.0
+    }
+}
+
+impl<'a> Deserializer for JsonSeqDeserializer<'a> {
+    type Error = std::io::Error;
+
+    type Arg = &'a str;
+}
+
+impl<'a, T> DeserializeOptional<T> for JsonSeqDeserializer<'a>
+where
+    JsonDeserializer<'a>: Deserialize<T> + Deserializer<Error = std::io::Error, Arg = &'a str>,
+{
+    fn deserialize_opt(arg: &mut Self::Arg) -> Result<Option<T>, Self::Error> {
+        if arg.starts_with(']') {
+            *arg = &arg[1..];
+            return Ok(None);
+        }
+
+        let res = JsonDeserializer(arg).deserialize().map(Some);
+
+        JsonDeserializer::skip_whitespace(arg);
+        if arg.starts_with(',') {
+            *arg = &arg[1..];
+        }
+
+        res
+    }
+}
+
+impl MapDeserialize for JsonDeserializer<'_> {
+    type Map<'b>
+        = JsonMapDeserializer<'b>
+    where
+        Self: 'b;
+
+    fn deserialize_map(arg: &mut Self::Arg) -> Result<(Self::Map<'_>, Option<usize>), Self::Error> {
+        Self::skip_whitespace(arg);
+
+        if !arg.starts_with('{') {
+            return Err(std::io::Error::other("Expected starting brace for map"));
+        }
+
+        *arg = &arg[1..];
+        Ok((JsonMapDeserializer(arg), None))
+    }
+}
+
+#[allow(dead_code)]
+pub struct JsonMapDeserializer<'a>(&'a str);
+
+impl<'a> Deserializer for JsonMapDeserializer<'a> {
+    type Error = std::io::Error;
+
+    type Arg = &'a str;
+}
+
+
+impl<'a> MapDeserializer for JsonMapDeserializer<'a>
+where
+    JsonDeserializer<'a>: Deserializer<Error = std::io::Error, Arg = &'a str>,
+    JsonKeyDeserializer<'a>: Deserializer<Error = std::io::Error, Arg = &'a str>,
+{
+    type KeyDeserializer = JsonKeyDeserializer<'a>;
+
+    type ValueDeserializer = JsonDeserializer<'a>;
+
+    fn deserialize_kv<K, V>(arg: &mut Self::Arg) -> Result<Option<(K, V)>, Self::Error>
+    where
+        Self::KeyDeserializer: Deserialize<K>,
+        Self::ValueDeserializer: Deserialize<V>,
+    {
+        if arg.starts_with('}') {
+            *arg = &arg[1..];
+            return Ok(None);
+        }
+
+        let key = JsonKeyDeserializer(arg).deserialize()?;
+        JsonDeserializer::skip_whitespace(arg);
+
+        if !arg.starts_with(':') {
+            return Err(std::io::Error::other("Expected colon after key in map"));
+        }
+        *arg = &arg[1..];
+
+        let value = JsonDeserializer(arg).deserialize()?;
+
+        JsonDeserializer::skip_whitespace(arg);
+        if arg.starts_with(',') {
+            *arg = &arg[1..];
+        }
+
+        Ok(Some((key, value)))
+    }
+}
+
+pub struct JsonKeyDeserializer<'a>(&'a str);
+
+impl<'a> Deserializer for JsonKeyDeserializer<'a> {
+    type Error = std::io::Error;
+
+    type Arg = &'a str;
+}
+
+impl OwnedDeserializer for JsonKeyDeserializer<'_> {
+    fn arg(&mut self) -> &mut Self::Arg {
+        &mut self.0
+    }
+}
+
+impl<'a> Deserialize<&'a str> for JsonKeyDeserializer<'a> {
+    fn deserialize(arg: &mut Self::Arg) -> Result<&'a str, Self::Error> {
+        JsonDeserializer(arg).deserialize()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serialize_tests;
+    use crate::{deserialize_tests, serialize_tests};
 
     serialize_tests! {
         JsonFormat {
@@ -231,6 +490,18 @@ mod tests {
             test_serialize_option_some: &Some(42u64) => b"42".to_vec(),
             test_serialize_option_none: &None::<u64> => b"null".to_vec(),
             test_serialize_seq: vec![1u64, 2, 3].as_slice() => b"[1,2,3,]".to_vec(),
+        }
+    }
+
+    deserialize_tests! {
+        JsonDeserializer {
+            test_deserialize_string: "\"Hello, world!\"" => "Hello, world!".to_string(),
+            test_deserialize_u64: "42" => 42u64,
+            test_deserialize_bool_true: "true" => true,
+            test_deserialize_bool_false: "false" => false,
+            test_deserialize_unit: "null" => (),
+            test_deserialize_option_some: "42" => Some(42u64),
+            test_deserialize_option_none: "null" => None::<u64>,
         }
     }
 
