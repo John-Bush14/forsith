@@ -9,7 +9,7 @@ pub trait Serialize<T: ?Sized>: Serializer {
 }
 
 pub trait SeqSerialize: Serializer {
-    type Seq<'a>: SeqSerializer + Serializer<Error = Self::Error>
+    type Seq<'a>: SeqSerializer<Error = Self::Error>
     where
         Self: 'a;
 
@@ -22,18 +22,28 @@ pub trait SeqSerialize: Serializer {
         arg: &mut Self::Arg,
     ) -> Result<(), Self::Error>
     where
-        for<'s> Self::Seq<'s>: OwnedSerializer + Serialize<T>,
+        for<'s> <Self::Seq<'s> as SeqSerializer>::ItemSerializer: Serialize<T>,
         T: 'a + ?Sized,
     {
         let mut seq = Self::serialize_seq(len, arg)?;
-        iter.into_iter().try_for_each(|item| seq.serialize(item))?;
+        iter.into_iter()
+            .try_for_each(|item| seq.serialize_item(item))?;
         seq.end()?;
         Ok(())
     }
 }
 
 pub trait SeqSerializer: Serializer {
-    fn end(self) -> Result<(), Self::Error>;
+    type ItemSerializer: Serializer<Error = Self::Error>;
+
+    fn serialize_item<T: ?Sized>(
+        &mut self,
+        item: &T,
+    ) -> Result<(), <Self::ItemSerializer as Serializer>::Error>
+    where
+        Self::ItemSerializer: Serialize<T>;
+
+    fn end(self) -> Result<(), <Self::ItemSerializer as Serializer>::Error>;
 }
 
 pub trait MapSerialize: Serializer {
@@ -84,7 +94,7 @@ pub trait MapSerializer: Serializer {
 impl<S, T> Serialize<[T]> for S
 where
     S: SeqSerialize,
-    for<'a> <S as SeqSerialize>::Seq<'a>: OwnedSerializer + Serialize<T>,
+    for<'a> <<S as SeqSerialize>::Seq<'a> as SeqSerializer>::ItemSerializer: Serialize<T>,
 {
     fn serialize(slice: &[T], arg: &mut Self::Arg) -> Result<(), Self::Error> {
         Self::serialize_iter(slice, Some(slice.len()), arg)
@@ -135,7 +145,7 @@ pub trait OwnedSerializer: Serializer {
         len: Option<usize>,
     ) -> Result<(), Self::Error>
     where
-        for<'s> Self::Seq<'s>: OwnedSerializer + Serialize<T>,
+        for<'s> <Self::Seq<'s> as SeqSerializer>::ItemSerializer: Serialize<T>,
         T: 'a + ?Sized,
         Self: SeqSerialize,
     {
