@@ -196,7 +196,7 @@ impl EnumVariant {
                 let field_names = fields
                     .iter()
                     .map(|f| f.name.clone())
-                    .map(TokenTree::Ident)
+                    .map(|i| quote!((@ i),))
                     .collect::<TokenStream>();
                 quote!({(@ field_names)})
             }

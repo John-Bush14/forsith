@@ -2,14 +2,20 @@ use forsith_proc::{Deref, DerefMut};
 
 use super::serialization::{Serialize, Serializer};
 use crate::{
-    int::Num, serde::{
-        SerFormat, deserialization::{Deserialize, DeserializeOptional, Deserializer, MapDeserialize, MapDeserializer, OwnedDeserializer, SeqDeserialize}, serialization::{
+    int::Num,
+    serde::{
+        SerFormat,
+        deserialization::{
+            Deserialize, DeserializeOptional, Deserializer, MapDeserialize, MapDeserializer,
+            OwnedDeserializer, SeqDeserialize,
+        },
+        serialization::{
             MapSerialize, MapSerializer, OwnedSerializer, SeqSerialize, SeqSerializer,
         },
     },
 };
 use core::{marker::PhantomData, str::FromStr};
-use std::io::{Write};
+use std::io::Write;
 
 pub struct JsonSerializer<W: Write> {
     writer: W,
@@ -112,7 +118,10 @@ where
         <Self::Seq<'b> as SeqSerializer>::ItemSerializer: Serializer<Error = Self::Error>,
         Self: 'b;
 
-    fn serialize_seq(_len: Option<usize>, writer: &mut W) -> Result<JsonSeqSerializer<'_, W>, Self::Error> {
+    fn serialize_seq(
+        _len: Option<usize>,
+        writer: &mut W,
+    ) -> Result<JsonSeqSerializer<'_, W>, Self::Error> {
         write!(writer, "[").map(|()| JsonSeqSerializer(writer))
     }
 }
@@ -125,7 +134,7 @@ impl<W: Write> Serializer for JsonSeqSerializer<'_, W> {
 
 impl<W: Write> SeqSerializer for JsonSeqSerializer<'_, W>
 where
-    JsonSerializer<W>: Serializer<Error = std::io::Error, Arg = W>
+    JsonSerializer<W>: Serializer<Error = std::io::Error, Arg = W>,
 {
     type ItemSerializer = JsonSerializer<W>;
 
@@ -133,7 +142,10 @@ where
         write!(self.0, "]")
     }
 
-    fn serialize_item<T: ?Sized>(&mut self, item: &T) -> Result<(), <Self::ItemSerializer as Serializer>::Error>
+    fn serialize_item<T: ?Sized>(
+        &mut self,
+        item: &T,
+    ) -> Result<(), <Self::ItemSerializer as Serializer>::Error>
     where
         Self::ItemSerializer: Serialize<T>,
     {
@@ -276,7 +288,9 @@ impl<'a> Deserialize<bool> for JsonDeserializer<'a> {
             *arg = &arg[5..];
             Ok(false)
         } else {
-            Err(std::io::Error::other("Expected 'true' or 'false' for boolean"))
+            Err(std::io::Error::other(
+                "Expected 'true' or 'false' for boolean",
+            ))
         }
     }
 }
@@ -313,14 +327,12 @@ where
 
 impl<N> Deserialize<N> for JsonDeserializer<'_>
 where
-    N: FromStr + Num
+    N: FromStr + Num,
 {
     fn deserialize(arg: &mut Self::Arg) -> Result<N, Self::Error> {
         Self::skip_whitespace(arg);
 
-        let end = arg
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(arg.len());
+        let end = arg.find(|c: char| !c.is_ascii_digit()).unwrap_or(arg.len());
 
         if end == 0 {
             return Err(std::io::Error::other("Expected a number"));
@@ -417,7 +429,6 @@ impl<'a> Deserializer for JsonMapDeserializer<'a> {
 
     type Arg = &'a str;
 }
-
 
 impl<'a> MapDeserializer for JsonMapDeserializer<'a>
 where

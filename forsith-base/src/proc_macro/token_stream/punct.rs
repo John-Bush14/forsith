@@ -79,6 +79,7 @@ pub enum PunctChar {
     Equal,
     LessThan,
     GreaterThan,
+    Question,
 }
 
 impl TryFrom<char> for PunctChar {
@@ -107,6 +108,7 @@ impl TryFrom<char> for PunctChar {
             '#' => Hash,
             '<' => LessThan,
             '>' => GreaterThan,
+            '?' => Question,
             _ => return Err(()),
         })
     }
@@ -136,6 +138,7 @@ impl From<PunctChar> for char {
             LessThan => '<',
             GreaterThan => '>',
             Qoute => '\'',
+            Question => '?',
         }
     }
 }

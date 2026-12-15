@@ -1,12 +1,16 @@
-use core::iter::Peekable;
+use core::iter::{Peekable, once};
 
-use crate::proc_macro::{
-    Delimiter, Ident, Literal, PunctChar, TokenStream, TokenTree,
-    items::{
-        Attribute, GenericsDefinition, ItemDefinition, ItemPrefix, ItemType, Visibility,
-        generics_definition::WhereClause,
-        parsing::{parse_attributed_fields_generic, parse_type_until},
+use crate::{
+    proc_macro::{
+        Delimiter, Group, Ident, Literal, Punct, PunctChar, TokenStream, TokenTree,
+        items::{
+            Attribute, GenericsDefinition, ItemDefinition, ItemPrefix, ItemType, Visibility,
+            generics_definition::WhereClause,
+            parsing::{parse_attributed_fields_generic, parse_type_until},
+        },
+        quote::ToTokens,
     },
+    quote,
 };
 
 #[derive(Debug, Clone)]
@@ -115,6 +119,19 @@ impl StructFields {
     }
 
     #[must_use]
+    pub fn use_pattern(&self) -> TokenStream {
+        match self {
+            Self::Named(fields) => quote! {
+                { (@ fields.iter().map(|f| quote!((@ &f.name),)).collect::<TokenStream>()) }
+            },
+            Self::Tuple(fields) => quote! {
+                ((@ fields.iter().enumerate().map(|(i, _)| quote!((@ Ident::new(&format!("_{i}"))),)).collect::<TokenStream>()))
+            },
+            Self::Unit => TokenStream::new(),
+        }
+    }
+
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -197,6 +214,62 @@ impl StructDefinition {
             name: prefix.name,
             generics: GenericsDefinition::assemble(prefix.generic_params, where_clauses),
             fields,
+        }
+    }
+}
+
+impl ToTokens for &StructDefinition {
+    fn to_tokens(self, tokens: &mut TokenStream) {
+        tokens.extend(quote! {
+            (@ &self.visibility) struct (@ &self.name) (@ self.generics.param_definition()) (@ &self.fields)
+        });
+    }
+}
+
+impl ToTokens for &StructFields {
+    fn to_tokens(self, tokens: &mut TokenStream) {
+        match self {
+            StructFields::Named(fields) => {
+                tokens.extend([TokenTree::Group(Group::new(
+                    Delimiter::Brace,
+                    fields
+                        .iter()
+                        .flat_map(|f| {
+                            let mut ts = TokenStream::new();
+                            f.field
+                                .attributes
+                                .iter()
+                                .for_each(|attr| ts.extend(quote!((@ attr))));
+                            ts.extend(
+                                quote!((@ &f.field.visibility) (@ &f.name): (@ &f.field.ty),),
+                            );
+                            ts
+                        })
+                        .collect(),
+                ))]);
+            }
+            StructFields::Tuple(fields) => {
+                tokens.extend([
+                    TokenTree::Group(Group::new(
+                        Delimiter::Parenthesis,
+                        fields
+                            .iter()
+                            .flat_map(|f| {
+                                let mut ts = TokenStream::new();
+                                f.attributes
+                                    .iter()
+                                    .for_each(|attr| ts.extend(quote!((@ attr))));
+                                ts.extend(quote!((@ &f.visibility) (@ &f.ty),));
+                                ts
+                            })
+                            .collect(),
+                    )),
+                    TokenTree::Punct(Punct::new(PunctChar::Semicolon, false)),
+                ]);
+            }
+            StructFields::Unit => {
+                tokens.extend([TokenTree::Punct(Punct::new(PunctChar::Semicolon, false))]);
+            }
         }
     }
 }

@@ -35,16 +35,22 @@ macro_rules! quote_tree {
     }};
     ($punct:tt) => {{
         let puncts = stringify!($punct);
-        puncts
-            .chars()
-            .enumerate()
-            .map(|(i, c)| {
-                if c == '_' {
-                    return $crate::proc_macro::TokenTree::Ident($crate::proc_macro::Ident::new("_"));
-                }
 
-                $crate::proc_macro::TokenTree::Punct($crate::proc_macro::Punct::new(c.try_into().expect("qoute! contained punctuation PunctChar can't contain?"), i != puncts.len() - 1))
-            })
+        if puncts.starts_with('_') {
+            quote!((@ $crate::proc_macro::Ident::new(puncts)))
+        } else if let Some(puncts) = puncts.strip_prefix('\'') {
+            $crate::proc_macro::TokenStream::from_iter([
+                $crate::proc_macro::TokenTree::Punct($crate::proc_macro::Punct::new($crate::proc_macro::PunctChar::Qoute, true)),
+                $crate::proc_macro::TokenTree::Ident($crate::proc_macro::Ident::new(puncts)),
+            ])
+        } else {
+            puncts
+                .chars()
+                .enumerate()
+                .map(|(i, c)| {
+                    $crate::proc_macro::TokenTree::Punct($crate::proc_macro::Punct::new(c.try_into().unwrap_or_else(|_| panic!("qoute! contained punctuation PunctChar can't contain? \"{}\"", stringify!($punct))), i != puncts.len() - 1))
+                }).collect::<TokenStream>()
+        }
     }};
 }
 

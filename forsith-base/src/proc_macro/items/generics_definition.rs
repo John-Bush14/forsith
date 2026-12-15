@@ -221,15 +221,29 @@ impl GenericsDefinition {
     /// combination with other generic definitions.
     #[must_use]
     pub fn inner_param_definitions(&self) -> TokenStream {
-        self.params
-            .iter()
+        self.params_ordered()
             .map(|generic| quote! {(@ generic.definition()),})
             .collect()
+    }
+
+    fn params_ordered(&self) -> impl Iterator<Item = &GenericParam> {
+        self.params
+            .iter()
+            .filter(|generic| matches!(generic, GenericParam::Lifetime(_)))
+            .chain(
+                self.params
+                    .iter()
+                    .filter(|generic| !matches!(generic, GenericParam::Lifetime(_))),
+            )
     }
 
     /// produces the usage of the generics for an item, e.g. `<T, U>` or `<T>`.
     #[must_use]
     pub fn param_usage(&self, exprs: Option<&[TokenStream]>) -> TokenStream {
+        if self.params.is_empty() {
+            return TokenStream::new();
+        }
+
         quote! {
             < (@ self.inner_param_usage(exprs)) >
         }
@@ -248,8 +262,7 @@ impl GenericsDefinition {
 
         let anonymous = quote! {(@ Ident::new("_"))};
 
-        self.params
-            .iter()
+        self.params_ordered()
             .enumerate()
             .map(|(i, generic)| {
                 quote! {(@ generic.usage(exprs.map(|g| g.get(i).unwrap_or(&anonymous)).cloned())),}

@@ -19,10 +19,11 @@ pub enum ItemContent {
     Enum(Vec<(Ident, Option<Group>, Vec<Attribute>)>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum Visibility {
     Public,
     SpecializedPublic(TokenStream),
+    #[default]
     Private,
 }
 

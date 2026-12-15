@@ -7,6 +7,8 @@ mod derive_more;
 
 mod paste;
 
+mod serde;
+
 macro_rules! derive_macros {
     ($($name:ident $(#[$($att:ident),+ $(,)?])? => $func:path ),* $(,)?) => {
         $(
@@ -39,6 +41,7 @@ derive_macros! {
     LowerExp #[lower_exp] => derive_more::LowerExp,
     UpperExp #[upper_exp] => derive_more::UpperExp,
     Error #[from] => derive_more::derive_error,
+    Serialize #[serde] => serde::derive_serialize,
 }
 
 #[proc_macro]

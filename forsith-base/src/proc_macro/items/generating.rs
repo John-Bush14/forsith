@@ -1,7 +1,10 @@
 use crate::{
     proc_macro::{
-        TokenStream,
-        items::{FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition, Visibility},
+        Ident, TokenStream,
+        items::{
+            Attribute, FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition,
+            Visibility, generics_definition::GenericsDefinition,
+        },
         quote::ToTokens,
     },
     quote,
@@ -133,6 +136,23 @@ impl FunctionDefinition {
         }
     }
 
+    #[must_use]
+    pub fn unit_func(name: Ident) -> Self {
+        Self {
+            name,
+            self_param: None,
+            generics: GenericsDefinition::default(),
+            params: Vec::new(),
+            ret_ty: None,
+            body: None,
+            visibility: Visibility::Private,
+            attributes: Vec::new(),
+            constness: false,
+            unsafety: false,
+            asyncness: false,
+        }
+    }
+
     /// produces the complete function usage, e.g. `my_function::<T>(arg)`.
     #[must_use]
     pub fn usage(
@@ -155,5 +175,14 @@ impl FunctionDefinition {
         quote! {
             (@ self.name.clone()) (@ self.generics.param_usage(generic_exprs)) ((@ args))
         }
+    }
+}
+
+impl ToTokens for &Attribute {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        ts.extend(self.args.as_ref().map_or_else(
+            || quote! { #[(@ &self.name)] },
+            |args| quote! { #[(@ &self.name)(@ args)] },
+        ));
     }
 }
