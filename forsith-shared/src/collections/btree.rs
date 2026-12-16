@@ -351,7 +351,7 @@ impl<M, K, V> Cursor<'_, M, K, V> {
                 }
             }
 
-            self.idx = self.idx - 1;
+            self.idx.idx = self.idx.idx - 1;
         }
 
         Some(self.keyval().unwrap())
@@ -362,7 +362,7 @@ impl<M, K, V> Cursor<'_, M, K, V> {
     where
         K: Ord,
     {
-        self.idx = self.idx + 1;
+        self.idx.idx = self.idx.idx + 1;
 
         let is_internal = self.node.depth > 0;
         while self.idx.idx() >= self.node().entries.len + u8::from(is_internal) {
@@ -985,22 +985,6 @@ struct ChildIdx {
     side: Side,
 }
 
-impl core::ops::Sub<u8> for ChildIdx {
-    type Output = Self;
-
-    fn sub(self, rhs: u8) -> Self::Output {
-        Self::new(self.idx - rhs, self.side)
-    }
-}
-
-impl core::ops::Add<u8> for ChildIdx {
-    type Output = Self;
-
-    fn add(self, rhs: u8) -> Self::Output {
-        Self::new(self.idx + rhs, self.side)
-    }
-}
-
 impl ChildIdx {
     const START: Self = Self::left(0);
 
@@ -1028,10 +1012,19 @@ impl ChildIdx {
         Self::new(idx, Side::Right)
     }
 
+    /// Returns the childidx with the next index but pointing to the same child
     const fn next_idx(self) -> Option<Self> {
         match self.side {
             Side::Left => None,
             Side::Right => Some(Self::new(self.idx + 1, Side::Left)),
+        }
+    }
+
+    /// Returns the childidx with the same idx but pointing to the next child
+    const fn next_child(self) -> Option<Self> {
+        match self.side {
+            Side::Left => Some(Self::new(self.idx, Side::Right)),
+            Side::Right => None
         }
     }
 
@@ -1323,7 +1316,7 @@ impl<K, V> InternalNode<K, V> {
 
         let middle = child.entries.remove(MIN_KEYS).unwrap();
 
-        self.entries.insert(idx.next(), middle, right);
+        self.entries.insert(idx.next_child().unwrap(), middle, right);
     }
 
     fn drop(&mut self, depth: u8) {
