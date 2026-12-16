@@ -13,10 +13,10 @@ use forsith_base::{
 };
 
 mod convert;
-pub use convert::{derive_from_num, derive_into_num, derive_try_from_num, derive_try_into_num};
+pub use convert::*;
 
 mod ssfd;
-pub use ssfd::{derive_deref, derive_deref_mut, derive_index, derive_index_mut, derive_not};
+pub use ssfd::*;
 
 mod fmt;
 pub use fmt::*;
@@ -55,7 +55,7 @@ pub fn derive_error(input: TokenStream) -> TokenStream {
     }
 }
 
-pub fn handle_from_attributes_enum(enum_def: &EnumDefinition) -> TokenStream {
+fn handle_from_attributes_enum(enum_def: &EnumDefinition) -> TokenStream {
     enum_def
         .variants
         .iter()
@@ -85,6 +85,6 @@ pub fn handle_from_attributes_enum(enum_def: &EnumDefinition) -> TokenStream {
         .collect()
 }
 
-pub fn impl_error(def: &impl ItemDefinition) -> TokenStream {
+fn impl_error(def: &impl ItemDefinition) -> TokenStream {
     impl_item(def, Some(quote!(core::error::Error)), TokenStream::new())
 }

@@ -4,19 +4,17 @@
 
 use forsith_base::{
     proc_macro::{
-        TokenStream,
-        items::{
+        Ident, TokenStream, items::{
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
             struct_definition::{StructDefinition, StructField, StructFields},
         },
-    },
-    quote,
+    }, quote,
 };
 
 pub fn choose_singular_struct_field<'a>(
     fields: &'a StructFields,
-    attribute: &'static str,
+    attribute: &str,
 ) -> StructField<'a> {
     let mut attributed_fields = fields.iter().filter(|field| {
         field
@@ -43,8 +41,8 @@ pub fn choose_singular_struct_field<'a>(
 
 pub fn singular_struct_field_derive(
     input: TokenStream,
-    attribute: &'static str,
-    derive: fn(&StructDefinition, StructField) -> TokenStream,
+    attribute: &str,
+    derive: impl FnOnce(&StructDefinition, StructField) -> TokenStream,
 ) -> TokenStream {
     let DeriveInput::Struct(struct_def) = parse_derive_input(input) else {
         panic!("{attribute} can only be derived for structs");
@@ -115,18 +113,77 @@ pub fn derive_index_mut(input: TokenStream) -> TokenStream {
     })
 }
 
-pub fn derive_not(input: TokenStream) -> TokenStream {
-    singular_struct_field_derive(input, "not", |struct_def, not_field| {
+macro_rules! operators {
+    (UNARY {$($traitu:ident ($fnu:ident)),+}, BINARY {$($traitb:ident ($fnb:ident)),+}) => {
+        $(
+            pub fn $fnu(input: TokenStream) -> TokenStream {
+                derive_unary_op(input, stringify!($fnu), Ident::new(stringify!($traitu)))
+            }
+        )+
+
+        $(
+            pub fn $fnb(input: TokenStream) -> TokenStream {
+                derive_binary_op(input, stringify!($fnb), Ident::new(stringify!($traitb)))
+            }
+        )+
+    };
+}
+
+operators!{
+    UNARY {
+        Not (not),
+        Neg (neg)
+    },
+    BINARY {
+        Add (add),
+        Sub (sub),
+        Mul (mul),
+        Div (div),
+        Rem (rem),
+        BitAnd (bitand),
+        BitOr (bitor),
+        BitXor (bitxor)
+    }
+}
+
+fn derive_unary_op(input: TokenStream, method: &str, r#trait: Ident) -> TokenStream {
+    let attribute = method;
+    let method = Ident::new(method);
+
+    singular_struct_field_derive(input, attribute, move |struct_def, field| {
         impl_item(
             struct_def,
-            Some(quote!(std::ops::Not)),
+            Some(quote!(std::ops::(@ r#trait))),
             quote!(
                 type Output = Self;
 
                 #[allow(clippy::needless_update)]
-                fn not(self) -> Self::Output {
+                fn (@ &method)(self) -> Self::Output {
                     Self {
-                        (@ &not_field.name): !self.(@ not_field.name),
+                        (@ &field.name): self.(@ field.name).(@ method)(),
+                        ..self
+                    }
+                }
+            ),
+        )
+    })
+}
+
+fn derive_binary_op(input: TokenStream, method: &str, op_trait: Ident) -> TokenStream {
+    let attribute = method;
+    let method = Ident::new(method);
+
+    singular_struct_field_derive(input, attribute, move |struct_def, field| {
+        impl_item(
+            struct_def,
+            Some(quote!(std::ops::(@ op_trait))),
+            quote!(
+                type Output = Self;
+
+                #[allow(clippy::needless_update)]
+                fn (@ &method)(self, rhs: Self) -> Self::Output {
+                    Self {
+                        (@ &field.name): self.(@ &field.name).(@ method)(rhs.(@ field.name)),
                         ..self
                     }
                 }

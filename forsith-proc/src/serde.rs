@@ -2,21 +2,18 @@ use std::iter::once;
 
 use forsith_base::{
     proc_macro::{
-        Delimiter, Group, Ident, Literal, Punct, TokenStream, TokenTree,
-        items::{
-            Attribute, FunctionDefinition, FunctionParam, Visibility,
-            enum_definition::{EnumDefinition, EnumVariantFields},
-            generics_definition::{GenericParam, WhereClause},
-            parsing::{DeriveInput, parse_derive_input},
-            struct_definition::{
+        Delimiter, Group, Ident, Literal, Punct, TokenStream, TokenTree, items::{
+            Attribute, FunctionDefinition, FunctionParam, ItemDefinition, Visibility, enum_definition::{EnumDefinition, EnumVariantFields}, generics_definition::{GenericParam, WhereClause}, parsing::{DeriveInput, parse_derive_input}, struct_definition::{
                 NamedStructField, StructDefinition, StructFields, UnnamedStructField,
             },
-        },
-        quote::ToTokens,
-        token_stream::literal,
-    },
-    quote,
+        }, quote::ToTokens,
+    }, quote,
 };
+
+const ITEM: fn() -> Ident = || Ident::new("item");
+const ARG: fn() -> Ident = || Ident::new("arg");
+const SERIALIZER: fn() -> Ident = || Ident::new("__S");
+const SER_LIFETIME: fn() -> Ident = || Ident::new("__s");
 
 pub fn derive_serialize(input: TokenStream) -> TokenStream {
     let input = parse_derive_input(input);
@@ -28,41 +25,161 @@ pub fn derive_serialize(input: TokenStream) -> TokenStream {
     }
 }
 
-fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
-    if matches!(def.fields, StructFields::Unit) {
-        return quote! {
-            impl<__S, (@ def.generics.inner_param_definitions())> serde::Serialize<(@ &def.name) (@ def.generics.param_usage(None))> for __S
-            where
-                __S: serde::Serializer + serde::Serialize<()>,
-                (@ def.generics.inner_where_clause_definition())
-            {
-                fn serialize(&_: &(@ &def.name) (@ def.generics.param_usage(None)), arg: &mut __S::Arg) -> Result<(), __S::Error> {
-                    <__S as serde::Serialize<()>>::serialize(&(), arg)
-                }
-            }
-        };
+pub struct ValueType {
+    pub ty: TokenStream,
+    pub value: TokenStream,
+}
+
+// first one always type
+enum Serializes {
+    Single(ValueType),
+    Seq(Vec<ValueType>),
+    Map(Vec<(ValueType, ValueType)>),
+}
+
+impl Serializes {
+    fn where_clauses(&self) -> Vec<WhereClause> {
+        match self {
+            Self::Single(vt) => vec![WhereClause(quote!(__S), quote!(serde::Serialize<(@ &vt.ty)>))],
+            Self::Seq(vts) => vec![
+                WhereClause(quote!(__S), quote!(serde::SeqSerialize + serde::Serializer)),
+                WhereClause(
+                    quote!(for<'__s> <__S::Seq<'__s> as serde::SeqSerializer>::ItemSerializer),
+                    vts.iter()
+                        .map(|vt| quote!(serde::Serialize<(@ &vt.ty)>))
+                        .fold(quote!(serde::Serializer), |acc, clause| quote!((@ acc) + (@ clause))),
+                ),
+            ],
+            Self::Map(kvs) => vec![
+                WhereClause(quote!(__S), quote!(serde::MapSerialize + serde::Serializer)),
+                WhereClause(
+                    quote!(for<'__s> __S::Map<'__s>),
+                    quote!(serde::OwnedSerializer),
+                ),
+                WhereClause(
+                    quote!(for<'__s> <__S::Map<'__s> as serde::MapSerializer>::KeySerializer),
+                    quote!(serde::Serialize<str>),
+                ),
+                WhereClause(
+                    quote!(for<'__s> <__S::Map<'__s> as serde::MapSerializer>::ValueSerializer),
+                    kvs.iter()
+                    .map(|(k, v)| {
+                        quote!(
+                            serde::Serialize<(@ &k.ty)>
+                            + serde::Serialize<(@ &v.ty)>
+                        )
+                    })
+                    .fold(quote!(serde::Serializer), |acc, clause| quote!((@ acc) + (@ clause))),
+                ),
+            ]
+        }
     }
 
-    let tuple = matches!(def.fields, StructFields::Tuple(_));
+    fn serialize_body(&self, arg: &Ident) -> TokenStream {
+        match self {
+            Self::Single(vt) => quote! {
+                <__S as serde::Serialize<(@ &vt.ty)>>::serialize(
+                    (@ &vt.value),
+                    (@ arg),
+                )
+            },
+            Self::Seq(vts) => {
+                let mut body = quote! {
+                    let mut seq = <__S as serde::SeqSerialize>::serialize_seq(Some((@ Literal::Integer(vts.len(), None))), (@ arg))?;
+                };
 
-    let mut serialize_clauses = quote!(serde::Serializer);
-    let item = Ident::new("item");
-    let arg = Ident::new("arg");
-    let mut body = if tuple {
-        quote! {
-            let mut seq = <__S as serde::SeqSerialize>::serialize_seq(Some((@ Literal::Integer(def.fields.len(), None))), (@ &arg))?;
+                for vt in vts.iter() {
+                    body.extend(quote! {
+                        <__S::Seq<'_> as serde::SeqSerializer>::serialize_item(
+                            &mut seq,
+                            (@ &vt.value),
+                        )?;
+                    });
+                }
+
+                body.extend(quote! {
+                    <__S::Seq<'_> as serde::SeqSerializer>::end(seq)
+                });
+
+                body
+            }
+            Self::Map(kvs) => {
+                let mut body = quote! {
+                    let mut map = <__S as serde::MapSerialize>::serialize_map(Some((@ Literal::Integer(kvs.len(), None))), (@ arg))?;
+                };
+
+                for (k, v) in kvs {
+                    body.extend(quote! {
+                        <__S::Map<'_> as serde::OwnedSerializer>::serialize_kv(
+                            &mut map,
+                            (@ &k.value),
+                            (@ &v.value),
+                        )?;
+                    });
+                }
+
+                body.extend(quote! {
+                    <__S::Map<'_> as serde::MapSerializer>::end(map)
+                });
+
+                body
+            }
         }
-    } else {
-        quote! {
-            let mut map = <__S as serde::MapSerialize>::serialize_map(Some((@ Literal::Integer(def.fields.len(), None))), (@ &arg))?;
+    }
+
+    fn push_map_or_seq(&mut self, key: ValueType, value: ValueType) {
+        match self {
+            Self::Single(_) => {
+                panic!("Cannot push to a single value type");
+            }
+            Self::Seq(vts) => {
+                vts.push(value);
+            }
+            Self::Map(kvs) => {
+                kvs.push((key, value));
+            }
         }
+    }
+
+    fn full_derive(&self, item: &impl ItemDefinition) -> TokenStream {
+        let mut impl_generics = item.generics().clone();
+        impl_generics
+            .params
+            .push(GenericParam::Type(Ident::new("__S"), TokenStream::new()));
+        impl_generics.where_clauses.extend(self.where_clauses());
+
+        quote! {
+            impl (@ impl_generics.param_definition())  serde::Serialize<(@ item.name()) (@ item.generics().param_usage(None))> for __S (@ impl_generics.where_clause_definition()) {
+                fn serialize((@ ITEM()): &(@ item.name()) (@ item.generics().param_usage(None)), arg: &mut __S::Arg) -> Result<(), __S::Error> {
+                    (@ self.serialize_body(&ARG()) )
+                }
+            }
+        }
+    }
+}
+
+fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
+    if matches!(def.fields, StructFields::Unit) {
+        return Serializes::Single(ValueType {
+            ty: quote!(()),
+            value: quote!(&()),
+        }).full_derive(def)
+    }
+
+    let item = ITEM();
+    let arg = ARG();
+
+    let mut serializes = match def.fields {
+        StructFields::Named(_) => Serializes::Map(vec![]),
+        StructFields::Tuple(_) => Serializes::Seq(vec![]),
+        StructFields::Unit => unreachable!(),
     };
 
     for field in def.fields.iter() {
         if field.attributes.iter().any(|attr| {
             attr.name.to_string() == "serde"
                 && attr.args.as_ref().is_some_and(|args| {
-                    args.stream().get(0).is_some_and(
+                    args.stream().first().is_some_and(
                         |tt| matches!(tt, TokenTree::Literal(Literal::Str(s)) if s == "skip"),
                     )
                 })
@@ -70,63 +187,26 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
             continue;
         }
 
-        serialize_clauses.extend(quote!(+ serde::Serialize<(@ field.ty)>));
-
-        if tuple {
-            body.extend(quote! {
-                <__S::Seq<'_> as serde::SeqSerializer>::serialize_item(
-                    &mut seq,
-                    &(@ &item).(@ &field.name),
-                )?;
-            });
-        } else {
-            body.extend(quote! {
-                <__S::Map<'_> as serde::OwnedSerializer>::serialize_kv(
-                    &mut map,
-                    (@ Literal::Str(field.name.to_string())),
-                    &(@ &item).(@ &field.name),
-                )?;
-            });
-        }
+        serializes.push_map_or_seq(
+            ValueType {
+                ty: quote!(str),
+                value: quote!((@ Literal::Str(field.name.to_string()))),
+            },
+            ValueType {
+                ty: quote!((@ field.ty)),
+                value: quote!(&(@ &item).(@ &field.name)),
+            },
+        );
     }
 
     let mut impl_generics = def.generics.clone();
     impl_generics
         .params
         .push(GenericParam::Type(Ident::new("__S"), TokenStream::new()));
-    if tuple {
-        body.extend(quote! {
-            <__S::Seq<'_> as serde::SeqSerializer>::end(seq)
-        });
 
-        impl_generics.where_clauses.extend([
-            WhereClause(quote!(__S), quote!(serde::SeqSerialize + serde::Serializer)),
-            WhereClause(
-                quote!(for<'__s> <__S::Seq<'__s> as serde::SeqSerializer>::ItemSerializer),
-                serialize_clauses,
-            ),
-        ]);
-    } else {
-        body.extend(quote! {
-            <__S::Map<'_> as serde::MapSerializer>::end(map)
-        });
+    impl_generics.where_clauses.extend(serializes.where_clauses());
 
-        impl_generics.where_clauses.extend([
-            WhereClause(quote!(__S), quote!(serde::MapSerialize + serde::Serializer)),
-            WhereClause(
-                quote!(for<'__s> __S::Map<'__s>),
-                quote!(serde::OwnedSerializer),
-            ),
-            WhereClause(
-                quote!(for<'__s> <__S::Map<'__s> as serde::MapSerializer>::KeySerializer),
-                quote!(serde::Serialize<str>),
-            ),
-            WhereClause(
-                quote!(for<'__s> <__S::Map<'__s> as serde::MapSerializer>::ValueSerializer),
-                serialize_clauses,
-            ),
-        ]);
-    }
+    let body = serializes.serialize_body(&arg);
 
     let func = FunctionDefinition {
         params: vec![

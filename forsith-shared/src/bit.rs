@@ -1,24 +1,8 @@
 use crate::{buffers::CursorVec, int::UInt, io::Read, io::Seek};
-use forsith_proc::{Deref, DerefMut};
+use forsith_proc::{BitAnd, BitOr, BitXor, Deref, DerefMut, Not};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Not, BitOr, BitAnd, BitXor)]
 pub struct Bitmask(u16);
-
-impl core::ops::BitOr for Bitmask {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self::Output {
-        Self(self.0 | rhs.0)
-    }
-}
-
-impl core::ops::Not for Bitmask {
-    type Output = Self;
-
-    fn not(self) -> Self::Output {
-        Self(!self.0)
-    }
-}
 
 impl Bitmask {
     pub const EMPTY: Self = Self(0);

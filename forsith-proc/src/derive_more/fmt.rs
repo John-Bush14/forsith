@@ -13,10 +13,10 @@ use forsith_base::{
 };
 
 macro_rules! fmt_traits {
-    ($($trait:ident),*) => {
+    ($($func:ident: $trait:ident),*) => {
         $(
             #[allow(non_snake_case)]
-            pub fn $trait(input: TokenStream) -> TokenStream {
+            pub fn $func(input: TokenStream) -> TokenStream {
                 derive_fmt_trait(input, Ident::new(stringify!($trait)))
             }
         )*
@@ -24,7 +24,14 @@ macro_rules! fmt_traits {
 }
 
 fmt_traits!(
-    Display, Octal, LowerHex, UpperHex, Binary, Pointer, LowerExp, UpperExp
+    display: Display,
+    octal: Octal,
+    lower_hex: LowerHex,
+    upper_hex: UpperHex,
+    binary: Binary,
+    pointer: Pointer,
+    lower_exp: LowerExp,
+    upper_exp: UpperExp
 );
 
 #[allow(clippy::match_wildcard_for_single_variants)]
