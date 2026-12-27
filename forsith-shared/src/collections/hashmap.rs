@@ -1,4 +1,4 @@
-use crate::{bit::Bitmask, hashing::RandomState};
+use crate::{bit::Bitmask, collections::Map, hashing::RandomState};
 use core::{
     borrow::Borrow,
     fmt::Debug,
@@ -75,109 +75,13 @@ impl<K: Hash + PartialEq, V, H: Default + BuildHasher> SwissTable<K, V, H> {
     }
 }
 
-// public interface
-impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
-    pub fn new_with_hasher(hash_builder: H) -> Self {
-        Self {
-            hash_builder,
-            content: Buffer::new(),
-            bitmask: 0,
-            growth_left: 0,
-            _key: core::marker::PhantomData,
-            _value: core::marker::PhantomData,
-        }
-    }
-
-    pub fn with_capacity_and_hasher(capacity: usize, hash_builder: H) -> Self {
-        let mut table = Self::new_with_hasher(hash_builder);
-        table.realloc_buffer(capacity);
-        table
-    }
-
-    #[must_use]
-    pub const fn growth_left(&self) -> usize {
-        self.growth_left
-    }
-
-    /// Resize the hash table to the nearest multiple of 16 and power of 2 greater than or equal to
-    /// `new_capacity`. Rehashes all existing entries into the new table.
-    pub fn resize(&mut self, new_capacity: usize) {
-        let old_capacity = self.capacity();
-        let old_content = self.realloc_buffer(new_capacity);
-
-        self.rehash_from(&old_content, old_capacity);
-    }
-
-    pub fn capacity(&self) -> usize {
-        self.content.len() / (1 + core::mem::size_of::<(K, V)>())
-    }
-
-    pub fn get<Q>(&self, key: &Q) -> Option<&V>
-    where
-        Q: ?Sized + Equivalent<K> + Hash,
-    {
-        self.find_kvindex(key)
-            .map(|kv_index| &self.get_key_value(kv_index).1)
-    }
-
-    pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
-    where
-        Q: ?Sized + Equivalent<K> + Hash,
-    {
-        self.find_kvindex(key)
-            .map(|kv_index| &mut self.get_key_value_mut(kv_index).1)
-    }
-
-    pub fn iter_key_values(&self) -> impl Iterator<Item = &(K, V)> {
-        self.iter_kvindices()
-            .map(|kv_index| self.get_key_value(kv_index))
-    }
-
-    pub fn iter_values(&self) -> impl Iterator<Item = &V> {
-        self.iter_key_values().map(|(_, v)| v)
-    }
-
-    pub fn iter_key_values_mut(&mut self) -> impl Iterator<Item = (&K, &mut V)> {
-        self.iter_kvindices().map(|kv_index| {
-            #[allow(invalid_reference_casting)]
-            let (k, v) = unsafe { &mut *(&raw const *self).cast_mut() }.get_key_value_mut(kv_index);
-
-            (&*k, v)
-        })
-    }
-
-    pub fn iter_values_mut(&mut self) -> impl Iterator<Item = &mut V> {
-        self.iter_key_values_mut().map(|(_, v)| v)
-    }
-
-    pub fn iter_keys(&self) -> impl Iterator<Item = &K> {
-        self.iter_key_values().map(|(k, _)| k)
-    }
-
-    pub fn remove<Q>(&mut self, key: &Q) -> Option<V>
-    where
-        Q: ?Sized + Equivalent<K> + Hash,
-    {
-        let kv_index = self.find_kvindex(key)?;
-
-        let group_index: GroupIndex = kv_index.into();
-        group_index.set_tag(&mut self.content, Tag::DELETED);
-
-        let v = &mut self.get_key_value_mut(kv_index).1;
-
-        unsafe {
-            Some(
-                core::mem::replace(
-                    &mut *core::ptr::from_mut::<V>(v).cast::<MaybeUninit<V>>(),
-                    MaybeUninit::uninit(),
-                )
-                .assume_init(),
-            )
-        }
-    }
-
-    #[allow(clippy::missing_panics_doc)]
-    pub fn insert(&mut self, key: K, val: V) -> Option<V> {
+impl<K, V, Q, H> Map<K, Q, V> for SwissTable<K, V, H>
+where
+    K: Hash + PartialEq,
+    Q: ?Sized + Equivalent<K> + Hash,
+    H: BuildHasher,
+{
+    fn insert(&mut self, key: K, val: V) -> Option<V> {
         self.grow_if_needed();
 
         let (h1, h2) = Self::split_hash(self.hash_builder.hash_one(&key));
@@ -217,6 +121,101 @@ impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
                 deleted_index = Some(prober.group_index(deleted));
             }
         }
+    }
+
+    fn get(&self, key: &Q) -> Option<&V>
+    {
+        self.find_kvindex(key)
+            .map(|kv_index| &self.get_key_value(kv_index).1)
+    }
+
+    fn get_mut(&mut self, key: &Q) -> Option<&mut V>
+    {
+        self.find_kvindex(key)
+            .map(|kv_index| &mut self.get_key_value_mut(kv_index).1)
+    }
+
+    fn remove(&mut self, key: &Q) -> Option<V> {
+        let kv_index = self.find_kvindex(key)?;
+
+        let group_index: GroupIndex = kv_index.into();
+        group_index.set_tag(&mut self.content, Tag::DELETED);
+
+        let v = &mut self.get_key_value_mut(kv_index).1;
+
+        unsafe {
+            Some(
+                core::mem::replace(
+                    &mut *core::ptr::from_mut::<V>(v).cast::<MaybeUninit<V>>(),
+                    MaybeUninit::uninit(),
+                )
+                .assume_init(),
+            )
+        }
+    }
+}
+
+// public interface
+impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
+    pub fn new_with_hasher(hash_builder: H) -> Self {
+        Self {
+            hash_builder,
+            content: Buffer::new(),
+            bitmask: 0,
+            growth_left: 0,
+            _key: core::marker::PhantomData,
+            _value: core::marker::PhantomData,
+        }
+    }
+
+    pub fn with_capacity_and_hasher(capacity: usize, hash_builder: H) -> Self {
+        let mut table = Self::new_with_hasher(hash_builder);
+        table.realloc_buffer(capacity);
+        table
+    }
+
+    #[must_use]
+    pub const fn growth_left(&self) -> usize {
+        self.growth_left
+    }
+
+    /// Resize the hash table to the nearest multiple of 16 and power of 2 greater than or equal to
+    /// `new_capacity`. Rehashes all existing entries into the new table.
+    pub fn resize(&mut self, new_capacity: usize) {
+        let old_capacity = self.capacity();
+        let old_content = self.realloc_buffer(new_capacity);
+
+        self.rehash_from(&old_content, old_capacity);
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.content.len() / (1 + core::mem::size_of::<(K, V)>())
+    }
+
+    pub fn iter_key_values(&self) -> impl Iterator<Item = &(K, V)> {
+        self.iter_kvindices()
+            .map(|kv_index| self.get_key_value(kv_index))
+    }
+
+    pub fn iter_values(&self) -> impl Iterator<Item = &V> {
+        self.iter_key_values().map(|(_, v)| v)
+    }
+
+    pub fn iter_key_values_mut(&mut self) -> impl Iterator<Item = (&K, &mut V)> {
+        self.iter_kvindices().map(|kv_index| {
+            #[allow(invalid_reference_casting)]
+            let (k, v) = unsafe { &mut *(&raw const *self).cast_mut() }.get_key_value_mut(kv_index);
+
+            (&*k, v)
+        })
+    }
+
+    pub fn iter_values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.iter_key_values_mut().map(|(_, v)| v)
+    }
+
+    pub fn iter_keys(&self) -> impl Iterator<Item = &K> {
+        self.iter_key_values().map(|(k, _)| k)
     }
 }
 

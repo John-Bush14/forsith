@@ -1,4 +1,4 @@
-use crate::collections::inline::InlineArray;
+use crate::collections::{Map, inline::InlineArray};
 #[allow(unused_imports)]
 use core::cmp::Ordering;
 use core::{
@@ -34,42 +34,45 @@ impl<K: Display, V: Display> Display for Btree<K, V> {
     }
 }
 
-impl<K, V> Btree<K, V> {
-    #[allow(clippy::missing_panics_doc)]
-    pub fn get(&self, key: &K) -> Option<&V>
-    where
-        K: Ord,
+impl<K: Ord, V> Map<K, K, V> for Btree<K, V> {
+    fn get(&self, key: &K) -> Option<&V>
     {
         let mut cursor = self.open_cursor();
         cursor.find(key)?;
         Some(cursor.keyval_longlived().unwrap().1)
     }
 
-    pub fn insert(&mut self, key: K, value: V) -> Option<V>
-    where
-        K: Ord,
+    fn insert(&mut self, key: K, value: V) -> Option<V>
     {
         self.split_if_needed();
         self.open_cursor_mut().insert(key, value)
     }
 
-    #[cfg(test)]
-    fn assert_invariants(&self)
-    where
-        K: Ord,
+    fn get_mut(&mut self, key: &K) -> Option<&mut V>
     {
-        self.root.assert_invariants(self.depth);
+        let mut cursor = self.open_cursor_mut();
+        cursor.find(key)?;
+        Some(cursor.keyval_longlived_mut().unwrap().1)
     }
 
-    pub fn remove(&mut self, key: &K) -> Option<V>
-    where
-        K: Ord,
+    fn remove(&mut self, key: &K) -> Option<V>
     {
         let mut cursor = self.open_cursor_mut();
         cursor.find(key)?;
         let v = Some(cursor.remove().1);
         self.flatten_if_needed();
         v
+    }
+
+}
+
+impl<K, V> Btree<K, V> {
+    #[cfg(test)]
+    fn assert_invariants(&self)
+    where
+        K: Ord,
+    {
+        self.root.assert_invariants(self.depth);
     }
 
     fn open_cursor(&self) -> Cursor<'_, Immut, K, V> {
@@ -399,7 +402,7 @@ impl<M, K, V> Cursor<'_, M, K, V> {
     }
 }
 
-impl<K, V> Cursor<'_, Mut, K, V> {
+impl<'btree, K, V> Cursor<'btree, Mut, K, V> {
     pub const fn node_mut(&mut self) -> &mut UnkownNode<K, V> {
         &mut self.node.node
     }
@@ -407,6 +410,11 @@ impl<K, V> Cursor<'_, Mut, K, V> {
     pub fn keyval_mut(&mut self) -> Option<(&mut K, &mut V)> {
         let idx = self.idx.idx();
         self.node_mut().entries.get_mut(idx)
+    }
+
+    pub fn keyval_longlived_mut(&mut self) -> Option<(&'btree mut K, &'btree mut V)> {
+        let idx = self.idx.idx();
+        unsafe { self.node_mut().reborrow_mut().entries.get_mut(idx) }
     }
 
     fn swap_remove(&mut self) -> (K, V)
