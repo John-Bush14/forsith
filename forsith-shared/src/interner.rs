@@ -1,4 +1,4 @@
-use crate::{arena::Arena, collections::hashmap::HashMap};
+use crate::{arena::Arena, collections::{Map, hashmap::HashMap}};
 use core::num::NonZeroU32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
