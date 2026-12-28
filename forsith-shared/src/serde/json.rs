@@ -277,7 +277,7 @@ impl<'a> Deserialize<&'a str> for JsonDeserializer<'a> {
     }
 }
 
-impl<'a> Deserialize<bool> for JsonDeserializer<'a> {
+impl Deserialize<bool> for JsonDeserializer<'_> {
     fn deserialize(arg: &mut Self::Arg) -> Result<bool, Self::Error> {
         Self::skip_whitespace(arg);
 
@@ -295,7 +295,7 @@ impl<'a> Deserialize<bool> for JsonDeserializer<'a> {
     }
 }
 
-impl<'a> Deserialize<()> for JsonDeserializer<'a> {
+impl Deserialize<()> for JsonDeserializer<'_> {
     fn deserialize(arg: &mut Self::Arg) -> Result<(), Self::Error> {
         Self::skip_whitespace(arg);
 

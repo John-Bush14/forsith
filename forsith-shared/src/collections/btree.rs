@@ -35,37 +35,32 @@ impl<K: Display, V: Display> Display for Btree<K, V> {
 }
 
 impl<K: Ord, V> Map<K, V> for Btree<K, V> {
-    fn insert(&mut self, key: K, value: V) -> Option<V>
-    {
+    fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.split_if_needed();
         self.open_cursor_mut().insert(key, value)
     }
 }
 
 impl<K: Ord, V> super::VarKeyMap<K, V> for Btree<K, V> {
-    fn get(&self, key: &K) -> Option<&V>
-    {
+    fn get(&self, key: &K) -> Option<&V> {
         let mut cursor = self.open_cursor();
         cursor.find(key)?;
         Some(cursor.keyval_longlived().unwrap().1)
     }
 
-    fn get_mut(&mut self, key: &K) -> Option<&mut V>
-    {
+    fn get_mut(&mut self, key: &K) -> Option<&mut V> {
         let mut cursor = self.open_cursor_mut();
         cursor.find(key)?;
         Some(cursor.keyval_longlived_mut().unwrap().1)
     }
 
-    fn remove(&mut self, key: &K) -> Option<V>
-    {
+    fn remove(&mut self, key: &K) -> Option<V> {
         let mut cursor = self.open_cursor_mut();
         cursor.find(key)?;
         let v = Some(cursor.remove().1);
         self.flatten_if_needed();
         v
     }
-
 }
 
 impl<K, V> Btree<K, V> {
@@ -356,7 +351,7 @@ impl<M, K, V> Cursor<'_, M, K, V> {
                 }
             }
 
-            self.idx.idx = self.idx.idx - 1;
+            self.idx.idx -= 1;
         }
 
         Some(self.keyval().unwrap())
@@ -367,7 +362,7 @@ impl<M, K, V> Cursor<'_, M, K, V> {
     where
         K: Ord,
     {
-        self.idx.idx = self.idx.idx + 1;
+        self.idx.idx += 1;
 
         let is_internal = self.node.depth > 0;
         while self.idx.idx() >= self.node().entries.len + u8::from(is_internal) {
@@ -1034,7 +1029,7 @@ impl ChildIdx {
     const fn next_child(self) -> Option<Self> {
         match self.side {
             Side::Left => Some(Self::new(self.idx, Side::Right)),
-            Side::Right => None
+            Side::Right => None,
         }
     }
 
@@ -1326,7 +1321,8 @@ impl<K, V> InternalNode<K, V> {
 
         let middle = child.entries.remove(MIN_KEYS).unwrap();
 
-        self.entries.insert(idx.next_child().unwrap(), middle, right);
+        self.entries
+            .insert(idx.next_child().unwrap(), middle, right);
     }
 
     fn drop(&mut self, depth: u8) {

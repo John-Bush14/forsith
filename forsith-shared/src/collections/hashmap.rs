@@ -1,4 +1,4 @@
-use crate::{bit::Bitmask, collections::{Map}, hashing::RandomState};
+use crate::{bit::Bitmask, collections::Map, hashing::RandomState};
 use core::{
     borrow::Borrow,
     fmt::Debug,
@@ -76,7 +76,10 @@ impl<K: Hash + PartialEq, V, H: Default + BuildHasher> SwissTable<K, V, H> {
 }
 
 impl<K, V, H> Map<K, V> for SwissTable<K, V, H>
-where K: Hash + PartialEq, H: BuildHasher {
+where
+    K: Hash + PartialEq,
+    H: BuildHasher,
+{
     fn insert(&mut self, key: K, val: V) -> Option<V> {
         self.grow_if_needed();
 
@@ -126,14 +129,12 @@ where
     Q: ?Sized + Equivalent<K> + Hash,
     H: BuildHasher,
 {
-    fn get(&self, key: &Q) -> Option<&V>
-    {
+    fn get(&self, key: &Q) -> Option<&V> {
         self.find_kvindex(key)
             .map(|kv_index| &self.get_key_value(kv_index).1)
     }
 
-    fn get_mut(&mut self, key: &Q) -> Option<&mut V>
-    {
+    fn get_mut(&mut self, key: &Q) -> Option<&mut V> {
         self.find_kvindex(key)
             .map(|kv_index| &mut self.get_key_value_mut(kv_index).1)
     }

@@ -181,6 +181,7 @@ impl EnumVariant {
 
     /// Match pattern to unpack the variant into it's fields. For example, for a variant `Foo(u32, u8)`
     /// this will return `(_0, _1)` or for Bar {foo: u16} this will return {foo}.
+    #[must_use]
     pub fn unpack_pattern(&self) -> TokenStream {
         match &self.fields {
             EnumVariantFields::Unit => TokenStream::new(),

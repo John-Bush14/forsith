@@ -4,12 +4,14 @@
 
 use forsith_base::{
     proc_macro::{
-        Ident, TokenStream, items::{
+        Ident, TokenStream,
+        items::{
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
             struct_definition::{StructDefinition, StructField, StructFields},
         },
-    }, quote,
+    },
+    quote,
 };
 
 pub fn choose_singular_struct_field<'a>(
@@ -129,7 +131,7 @@ macro_rules! operators {
     };
 }
 
-operators!{
+operators! {
     UNARY {
         Not (not),
         Neg (neg)

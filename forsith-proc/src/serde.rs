@@ -2,25 +2,31 @@ use std::iter::once;
 
 use forsith_base::{
     proc_macro::{
-        Delimiter, Group, Ident, Literal, Punct, TokenStream, TokenTree, items::{
-            Attribute, FunctionDefinition, FunctionParam, ItemDefinition, Visibility, enum_definition::{EnumDefinition, EnumVariantFields}, generics_definition::{GenericParam, WhereClause}, parsing::{DeriveInput, parse_derive_input}, struct_definition::{
+        Delimiter, Group, Ident, Literal, TokenStream, TokenTree,
+        items::{
+            Attribute, FunctionDefinition, FunctionParam, ItemDefinition, Visibility,
+            enum_definition::{EnumDefinition, EnumVariantFields},
+            generics_definition::{GenericParam, WhereClause},
+            parsing::{DeriveInput, parse_derive_input},
+            struct_definition::{
                 NamedStructField, StructDefinition, StructFields, UnnamedStructField,
             },
-        }, quote::ToTokens,
-    }, quote,
+        },
+        quote::ToTokens,
+    },
+    quote,
 };
 
 const ITEM: fn() -> Ident = || Ident::new("item");
 const ARG: fn() -> Ident = || Ident::new("arg");
-const SERIALIZER: fn() -> Ident = || Ident::new("__S");
-const SER_LIFETIME: fn() -> Ident = || Ident::new("__s");
 
 pub fn derive_serialize(input: TokenStream) -> TokenStream {
     let input = parse_derive_input(input);
 
+    #[allow(unreachable_patterns)]
     match input {
         DeriveInput::Struct(struct_def) => derive_serialize_struct(&struct_def),
-        DeriveInput::Enum(enum_def) => derive_serialize_enum(enum_def),
+        DeriveInput::Enum(enum_def) => derive_serialize_enum(&enum_def),
         _ => unimplemented!("Serialize can only be derived for structs and enums"),
     }
 }
@@ -40,14 +46,20 @@ enum Serializes {
 impl Serializes {
     fn where_clauses(&self) -> Vec<WhereClause> {
         match self {
-            Self::Single(vt) => vec![WhereClause(quote!(__S), quote!(serde::Serialize<(@ &vt.ty)>))],
+            Self::Single(vt) => vec![WhereClause(
+                quote!(__S),
+                quote!(serde::Serialize<(@ &vt.ty)>),
+            )],
             Self::Seq(vts) => vec![
                 WhereClause(quote!(__S), quote!(serde::SeqSerialize + serde::Serializer)),
                 WhereClause(
                     quote!(for<'__s> <__S::Seq<'__s> as serde::SeqSerializer>::ItemSerializer),
                     vts.iter()
                         .map(|vt| quote!(serde::Serialize<(@ &vt.ty)>))
-                        .fold(quote!(serde::Serializer), |acc, clause| quote!((@ acc) + (@ clause))),
+                        .fold(
+                            quote!(serde::Serializer),
+                            |acc, clause| quote!((@ acc) + (@ clause)),
+                        ),
                 ),
             ],
             Self::Map(kvs) => vec![
@@ -63,15 +75,18 @@ impl Serializes {
                 WhereClause(
                     quote!(for<'__s> <__S::Map<'__s> as serde::MapSerializer>::ValueSerializer),
                     kvs.iter()
-                    .map(|(k, v)| {
-                        quote!(
-                            serde::Serialize<(@ &k.ty)>
-                            + serde::Serialize<(@ &v.ty)>
-                        )
-                    })
-                    .fold(quote!(serde::Serializer), |acc, clause| quote!((@ acc) + (@ clause))),
+                        .map(|(k, v)| {
+                            quote!(
+                                serde::Serialize<(@ &k.ty)>
+                                + serde::Serialize<(@ &v.ty)>
+                            )
+                        })
+                        .fold(
+                            quote!(serde::Serializer),
+                            |acc, clause| quote!((@ acc) + (@ clause)),
+                        ),
                 ),
-            ]
+            ],
         }
     }
 
@@ -88,7 +103,7 @@ impl Serializes {
                     let mut seq = <__S as serde::SeqSerialize>::serialize_seq(Some((@ Literal::Integer(vts.len(), None))), (@ arg))?;
                 };
 
-                for vt in vts.iter() {
+                for vt in vts {
                     body.extend(quote! {
                         <__S::Seq<'_> as serde::SeqSerializer>::serialize_item(
                             &mut seq,
@@ -163,7 +178,8 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
         return Serializes::Single(ValueType {
             ty: quote!(()),
             value: quote!(&()),
-        }).full_derive(def)
+        })
+        .full_derive(def);
     }
 
     let item = ITEM();
@@ -204,7 +220,9 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
         .params
         .push(GenericParam::Type(Ident::new("__S"), TokenStream::new()));
 
-    impl_generics.where_clauses.extend(serializes.where_clauses());
+    impl_generics
+        .where_clauses
+        .extend(serializes.where_clauses());
 
     let body = serializes.serialize_body(&arg);
 
@@ -231,7 +249,7 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
     }
 }
 
-fn derive_serialize_enum(def: EnumDefinition) -> TokenStream {
+fn derive_serialize_enum(def: &EnumDefinition) -> TokenStream {
     let mut impl_generics = def.generics.clone();
 
     let item = Ident::new("item");
@@ -246,7 +264,7 @@ fn derive_serialize_enum(def: EnumDefinition) -> TokenStream {
     let mut cases = TokenStream::new();
     let mut outer_body = TokenStream::new();
 
-    for variant in def.variants.iter() {
+    for variant in &def.variants {
         cases.extend(quote! {(@ &def.name) (@ def.generics.param_usage(None))::(@ &variant.ident) (@ variant.unpack_pattern()) => });
 
         if all_unit {
@@ -260,7 +278,7 @@ fn derive_serialize_enum(def: EnumDefinition) -> TokenStream {
             continue;
         }
 
-        let variant_ty = if let EnumVariantFields::Unit = variant.fields {
+        let variant_ty = if matches!(variant.fields, EnumVariantFields::Unit) {
             quote!(())
         } else {
             let phantom = UnnamedStructField {
@@ -304,7 +322,7 @@ fn derive_serialize_enum(def: EnumDefinition) -> TokenStream {
                         .chain(once(phantom))
                         .collect(),
                 ),
-                _ => unreachable!(),
+                EnumVariantFields::Unit => unreachable!(),
             };
 
             let mut struct_def = StructDefinition {
@@ -352,7 +370,7 @@ fn derive_serialize_enum(def: EnumDefinition) -> TokenStream {
 
             let mut use_pattern = struct_def.fields.use_pattern();
 
-            let mut group = use_pattern
+            let group = use_pattern
                 .iter_mut()
                 .find_map(|tt| match tt {
                     TokenTree::Group(group) => Some(group),

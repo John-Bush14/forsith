@@ -1,4 +1,4 @@
-use core::iter::{Peekable, once};
+use core::iter::Peekable;
 
 use crate::{
     proc_macro::{

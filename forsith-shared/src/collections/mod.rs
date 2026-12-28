@@ -11,15 +11,24 @@ pub trait Map<K, V> {
 
     fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V>
     where
-        Self: VarKeyMap<K, V, Q> {<Self as VarKeyMap<K, V, Q>>::get(self, key)}
+        Self: VarKeyMap<K, V, Q>,
+    {
+        <Self as VarKeyMap<K, V, Q>>::get(self, key)
+    }
 
     fn get_mut<Q: ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
-        Self: VarKeyMap<K, V, Q> {<Self as VarKeyMap<K, V, Q>>::get_mut(self, key)}
+        Self: VarKeyMap<K, V, Q>,
+    {
+        <Self as VarKeyMap<K, V, Q>>::get_mut(self, key)
+    }
 
     fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V>
     where
-        Self: VarKeyMap<K, V, Q> {<Self as VarKeyMap<K, V, Q>>::remove(self, key)}
+        Self: VarKeyMap<K, V, Q>,
+    {
+        <Self as VarKeyMap<K, V, Q>>::remove(self, key)
+    }
 }
 
 pub trait VarKeyMap<K, V, Q: ?Sized = K>: Map<K, V> {
