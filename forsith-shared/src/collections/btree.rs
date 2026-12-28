@@ -34,18 +34,20 @@ impl<K: Display, V: Display> Display for Btree<K, V> {
     }
 }
 
-impl<K: Ord, V> Map<K, K, V> for Btree<K, V> {
+impl<K: Ord, V> Map<K, V> for Btree<K, V> {
+    fn insert(&mut self, key: K, value: V) -> Option<V>
+    {
+        self.split_if_needed();
+        self.open_cursor_mut().insert(key, value)
+    }
+}
+
+impl<K: Ord, V> super::VarKeyMap<K, V> for Btree<K, V> {
     fn get(&self, key: &K) -> Option<&V>
     {
         let mut cursor = self.open_cursor();
         cursor.find(key)?;
         Some(cursor.keyval_longlived().unwrap().1)
-    }
-
-    fn insert(&mut self, key: K, value: V) -> Option<V>
-    {
-        self.split_if_needed();
-        self.open_cursor_mut().insert(key, value)
     }
 
     fn get_mut(&mut self, key: &K) -> Option<&mut V>

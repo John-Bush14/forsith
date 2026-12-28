@@ -1,4 +1,4 @@
-use crate::{bit::Bitmask, collections::Map, hashing::RandomState};
+use crate::{bit::Bitmask, collections::{Map}, hashing::RandomState};
 use core::{
     borrow::Borrow,
     fmt::Debug,
@@ -75,12 +75,8 @@ impl<K: Hash + PartialEq, V, H: Default + BuildHasher> SwissTable<K, V, H> {
     }
 }
 
-impl<K, V, Q, H> Map<K, Q, V> for SwissTable<K, V, H>
-where
-    K: Hash + PartialEq,
-    Q: ?Sized + Equivalent<K> + Hash,
-    H: BuildHasher,
-{
+impl<K, V, H> Map<K, V> for SwissTable<K, V, H>
+where K: Hash + PartialEq, H: BuildHasher {
     fn insert(&mut self, key: K, val: V) -> Option<V> {
         self.grow_if_needed();
 
@@ -122,7 +118,14 @@ where
             }
         }
     }
+}
 
+impl<K, V, Q, H> super::VarKeyMap<K, V, Q> for SwissTable<K, V, H>
+where
+    K: Hash + PartialEq,
+    Q: ?Sized + Equivalent<K> + Hash,
+    H: BuildHasher,
+{
     fn get(&self, key: &Q) -> Option<&V>
     {
         self.find_kvindex(key)
