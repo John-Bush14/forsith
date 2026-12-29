@@ -2,14 +2,10 @@ use crate::{
     arena::Arena,
     collections::{Map, hashmap::HashMap},
 };
-use core::num::NonZeroU32;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct InternedString(NonZeroU32);
 
 #[derive(Debug, Default)]
 pub struct StringInterner<'arena> {
-    key_map: HashMap<String, &'arena str>,
+    key_map: HashMap<&'arena str, ()>,
     arena: Arena<'arena, u8>,
 }
 
@@ -20,16 +16,15 @@ impl<'arena> StringInterner<'arena> {
     }
 
     pub fn interned<'a>(&'a mut self, s: &'a str) -> &'arena str {
-        #[allow(clippy::option_if_let_else)]
-        match self.key_map.get(s) {
-            Some(interned) => interned,
+        match self.key_map.get_kv(s) {
+            Some((interned, ())) => interned,
             None => self.intern(s),
         }
     }
 
     fn intern<'a>(&'a mut self, s: &'a str) -> &'arena str {
         let str = self.arena.alloc_str(s);
-        self.key_map.insert(s.to_string(), str);
+        self.key_map.insert(str, ());
         str
     }
 }

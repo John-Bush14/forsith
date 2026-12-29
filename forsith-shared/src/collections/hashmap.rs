@@ -130,8 +130,7 @@ where
     H: BuildHasher,
 {
     fn get(&self, key: &Q) -> Option<&V> {
-        self.find_kvindex(key)
-            .map(|kv_index| &self.get_key_value(kv_index).1)
+        self.get_kv(key).map(|(_, v)| v)
     }
 
     fn get_mut(&mut self, key: &Q) -> Option<&mut V> {
@@ -181,6 +180,14 @@ impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
     #[must_use]
     pub const fn growth_left(&self) -> usize {
         self.growth_left
+    }
+
+    pub fn get_kv<Q>(&self, key: &Q) -> Option<&(K, V)>
+    where
+        Q: ?Sized + Equivalent<K> + Hash,
+    {
+        self.find_kvindex(key)
+            .map(|kv_index| self.get_key_value(kv_index))
     }
 
     /// Resize the hash table to the nearest multiple of 16 and power of 2 greater than or equal to
