@@ -5,17 +5,17 @@ use crate::xml::{
 use forsith_shared::{
     bail, ensure, errmsg,
     error::{Result, ResultContext},
-    interner::{InternedString, StringInterner},
+    interner::{StringInterner},
 };
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct XmlTreeBuilder {
-    root: XmlRootNode,
-    subtree: Vec<XmlTreeNode>,
+pub struct XmlTreeBuilder<'i> {
+    root: XmlRootNode<'i>,
+    subtree: Vec<XmlTreeNode<'i>>,
 }
 
-impl From<XmlTreeBuilder> for XmlTree {
-    fn from(builder: XmlTreeBuilder) -> Self {
+impl<'i> From<XmlTreeBuilder<'i>> for XmlTree<'i> {
+    fn from(builder: XmlTreeBuilder<'i>) -> Self {
         Self {
             root: builder.root,
             root_subtree: builder.subtree.into_boxed_slice(),
@@ -23,8 +23,8 @@ impl From<XmlTreeBuilder> for XmlTree {
     }
 }
 
-impl XmlTreeBuilder {
-    fn push_tag(&mut self, element: ParsedTag) {
+impl<'i> XmlTreeBuilder<'i> {
+    fn push_tag(&mut self, element: ParsedTag<'i>) {
         self.subtree.push(XmlTreeNode::Tag(XmlTagNode {
             name: element.name,
             attributes: element.attributes.len(),
@@ -35,7 +35,7 @@ impl XmlTreeBuilder {
             .extend(element.attributes.into_iter().map(XmlTreeNode::Attribute));
     }
 
-    pub fn parse(parser: &mut XmlParser, interner: &mut StringInterner) -> Result<Self> {
+    pub fn parse(parser: &mut XmlParser, interner: &mut StringInterner<'i>) -> Result<Self> {
         let ParsedContentItem::Tag(root) = parser.content_item(interner)? else {
             bail!("No root tag found")
         };
@@ -71,7 +71,7 @@ impl XmlTreeBuilder {
         Ok(builder)
     }
 
-    fn handle_chardata(&mut self, parser: &mut XmlParser, interner: &mut StringInterner) {
+    fn handle_chardata<'a>(&'a mut self, parser: &'a mut XmlParser, interner: &'a mut StringInterner<'i>) {
         parser.string_until_tag().map(|text| {
             let text_interned = interner.interned(text);
             self.subtree.push(XmlTreeNode::Text(text_interned));
@@ -92,8 +92,8 @@ impl XmlTreeBuilder {
     fn parse_element_content(
         &mut self,
         parser: &mut XmlParser,
-        interner: &mut StringInterner,
-        parent: InternedString,
+        interner: &mut StringInterner<'i>,
+        parent: &'i str,
     ) -> Result<()> {
         (|| {
             loop {
@@ -109,8 +109,8 @@ impl XmlTreeBuilder {
                     ensure!(
                         tag.name == parent,
                         "Element not closed properly: expected </{}>, found </{}>",
-                        interner.resolve(parent),
-                        interner.resolve(tag.name)
+                        parent,
+                        tag.name
                     );
 
                     return Ok(());
@@ -127,6 +127,6 @@ impl XmlTreeBuilder {
                 self.update_len(tag_index);
             }
         })()
-        .with_context(|| format!("Failed to parse content of <{}>", interner.resolve(parent)))
+        .with_context(|| format!("Failed to parse content of <{parent}>"))
     }
 }

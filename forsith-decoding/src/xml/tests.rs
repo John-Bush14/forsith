@@ -4,7 +4,7 @@ use crate::xml::XmlNode;
 
 use super::XmlDocument;
 
-fn parse(xml: &str) -> (XmlDocument, StringInterner<'_>) {
+fn parse<'i>(xml: &str) -> (XmlDocument<'i>, StringInterner<'i>) {
     let mut interner = StringInterner::default();
     let document = XmlDocument::parse_with_interner(xml.as_bytes().into(), &mut interner)
         .expect("XML should parse successfully");
@@ -25,18 +25,18 @@ fn prolog_no_root() {
 
 #[test]
 fn parses_simple_nested_elements() {
-    let (document, interner) = parse("<root><child><leaf /></child></root>");
+    let (document, _interner) = parse("<root><child><leaf /></child></root>");
     let root = document.tree.root();
 
-    assert_eq!(interner.resolve(root.name()), "root");
+    assert_eq!(root.name(), "root");
     let mut children = root.children();
 
     match children.next() {
         Some(XmlNode::Tag(tag)) => {
-            assert_eq!(interner.resolve(tag.name()), "child");
+            assert_eq!((tag.name()), "child");
             let mut descendants = tag.children();
             match descendants.next() {
-                Some(XmlNode::Tag(leaf)) => assert_eq!(interner.resolve(leaf.name()), "leaf"),
+                Some(XmlNode::Tag(leaf)) => assert_eq!((leaf.name()), "leaf"),
                 other => panic!("Expected a leaf tag, got {other:?}"),
             }
             assert!(descendants.next().is_none());
@@ -64,7 +64,7 @@ fn parses_attributes_and_text_nodes() {
 
     match &children[0] {
         XmlNode::Tag(tag) => {
-            assert_eq!(interner.resolve(tag.name()), "child");
+            assert_eq!((tag.name()), "child");
             assert_eq!(
                 tag.attribute(interner.interned("kind")),
                 Some(interner.interned("leaf"))
@@ -74,7 +74,7 @@ fn parses_attributes_and_text_nodes() {
             assert_eq!(descendants.len(), 1);
 
             match &descendants[0] {
-                XmlNode::Text(text) => assert_eq!(interner.resolve(*text), "value"),
+                XmlNode::Text(text) => assert_eq!((*text), "value"),
                 other @ XmlNode::Tag(_) => panic!("Expected text node, got {other:?}"),
             }
         }
@@ -89,7 +89,7 @@ fn parses_prolog_and_utf8_document() {
 
     let root = document.tree.root();
 
-    assert_eq!(interner.resolve(root.name()), "root");
+    assert_eq!((root.name()), "root");
     assert_eq!(
         root.attribute(interner.interned("attr")),
         Some(interner.interned("value"))
@@ -106,7 +106,7 @@ fn parses_utf16_documents() {
 
     let root = document.tree.root();
 
-    assert_eq!(interner.resolve(root.name()), "root");
+    assert_eq!((root.name()), "root");
     assert_eq!(
         root.attribute(interner.interned("attr")),
         Some(interner.interned("value"))

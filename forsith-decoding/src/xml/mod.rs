@@ -24,10 +24,10 @@ pub struct Prolog {
 }
 
 #[derive(Debug, Deref)]
-pub struct XmlDocument {
+pub struct XmlDocument<'i> {
     prolog: Prolog,
     #[deref]
-    tree: XmlTree,
+    tree: XmlTree<'i>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Clone, PartialOrd, Ord)]
@@ -99,24 +99,24 @@ impl Encoding {
     }
 }
 
-impl XmlDocument {
+impl<'i> XmlDocument<'i> {
     #[must_use]
     pub const fn prolog(&self) -> &Prolog {
         &self.prolog
     }
     #[must_use]
-    pub const fn tree(&self) -> &XmlTree {
+    pub const fn tree(&self) -> &XmlTree<'i> {
         &self.tree
     }
 
-    pub fn parse(data: Cow<'_, [u8]>) -> Result<(Self, StringInterner<'_>)> {
+    pub fn parse(data: Cow<'_, [u8]>) -> Result<(Self, StringInterner<'i>)> {
         let mut interner = StringInterner::default();
         Self::parse_with_interner(data, &mut interner).map(|doc| (doc, interner))
     }
 
     pub fn parse_with_interner(
         data: Cow<'_, [u8]>,
-        interner: &mut StringInterner<'_>,
+        interner: &mut StringInterner<'i>,
     ) -> Result<Self> {
         let encoding = Encoding::identify_in_xml(&data);
         let data = encoding.decode(data)?;

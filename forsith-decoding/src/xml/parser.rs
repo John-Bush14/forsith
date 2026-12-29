@@ -4,7 +4,7 @@ use forsith_shared::{
     buffers::CursorString,
     errmsg,
     error::Result,
-    interner::{InternedString, StringInterner},
+    interner::{StringInterner},
 };
 use std::{io::BufRead, str::FromStr};
 
@@ -21,16 +21,16 @@ impl<'input> From<&'input str> for XmlParser<'input> {
     }
 }
 
-pub enum ParsedContentItem {
-    Tag(ParsedTag),
+pub enum ParsedContentItem<'i> {
+    Tag(ParsedTag<'i>),
     Misc,
     None,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deref)]
-pub struct ParsedTag {
-    pub name: InternedString,
-    pub attributes: Vec<AttributeNode>,
+pub struct ParsedTag<'i> {
+    pub name: &'i str,
+    pub attributes: Vec<AttributeNode<'i>>,
     #[deref]
     pub kind: TagKind,
 }
@@ -129,7 +129,7 @@ impl XmlParser<'_> {
         Ok(Some(()))
     }
 
-    pub fn name(&mut self, interner: &mut StringInterner) -> Result<InternedString> {
+    pub fn name<'i>(&mut self, interner: &mut StringInterner<'i>) -> Result<&'i str> {
         let name_end = self
             .remaining_str()
             .find(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
@@ -142,7 +142,7 @@ impl XmlParser<'_> {
         Ok(interner.interned(self.take(name_end)))
     }
 
-    pub fn content_item(&mut self, interner: &mut StringInterner) -> Result<ParsedContentItem> {
+    pub fn content_item<'b, 'i>(&'b mut self, interner: &'b mut StringInterner<'i>) -> Result<ParsedContentItem<'i>> {
         if self.comment()?.is_some() || self.processing_instruction()?.is_some() {
             return Ok(ParsedContentItem::Misc);
         }

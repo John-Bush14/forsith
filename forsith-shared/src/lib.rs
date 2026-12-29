@@ -9,20 +9,20 @@
 #![warn(clippy::all, clippy::pedantic, clippy::nursery)]
 #![allow(clippy::inline_always, clippy::missing_errors_doc)]
 
-#[derive(Serialize)]
-struct test(u8, u16);
-
-#[derive(Serialize)]
-enum TestEnum {
-    Variant1(u8),
-    Variant2,
-    Variant3 { field1: u8, field2: u16 },
-}
-
-#[derive(Serialize)]
-struct TestStruct<T> {
-    field: T,
-}
+// #[derive(Serialize)]
+// struct test(u8, u16);
+//
+// #[derive(Serialize)]
+// enum TestEnum {
+//     Variant1(u8),
+//     Variant2,
+//     Variant3 { field1: u8, field2: u16 },
+// }
+//
+// #[derive(Serialize)]
+// struct TestStruct<T> {
+//     field: T,
+// }
 
 pub extern crate alloc;
 
@@ -54,6 +54,6 @@ pub mod ffi;
 pub mod rng;
 
 pub use forsith_base::{casing, const_for, proc_macro};
-use forsith_proc::Serialize;
+// use forsith_proc::Serialize;
 
 pub mod io;

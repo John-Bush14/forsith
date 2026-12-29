@@ -1,48 +1,48 @@
 use forsith_proc::Deref;
-use forsith_shared::interner::InternedString;
 
 use crate::xml::tree::{AttributeNode, XmlTree, XmlTreeNode};
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
-pub struct XmlSubTree<'a>(&'a [XmlTreeNode]);
-impl<'a> From<&'a [XmlTreeNode]> for XmlSubTree<'a> {
-    fn from(slice: &'a [XmlTreeNode]) -> Self {
+pub struct XmlSubTree<'a, 'i>(&'a [XmlTreeNode<'i>]);
+impl<'a, 'i> From<&'a [XmlTreeNode<'i>]> for XmlSubTree<'a, 'i> {
+    fn from(slice: &'a [XmlTreeNode<'i>]) -> Self {
         Self(slice)
     }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Deref)]
-pub struct XmlTag<'a> {
-    name: InternedString,
-    attributes: &'a [XmlTreeNode],
+pub struct XmlTag<'a, 'i> {
+    name: &'i str,
+    attributes: &'a [XmlTreeNode<'i>],
     #[deref]
-    subtree: XmlSubTree<'a>,
+    subtree: XmlSubTree<'a, 'i>,
 }
-impl XmlTag<'_> {
-    pub const fn name(&self) -> InternedString {
+
+impl<'i> XmlTag<'_, 'i> {
+    pub const fn name(&self) -> &'i str {
         self.name
     }
 
-    pub fn attributes(&self) -> impl Iterator<Item = &AttributeNode> {
+    pub fn attributes(&self) -> impl Iterator<Item = &AttributeNode<'i>> {
         self.attributes.iter().map(|a| match a {
             XmlTreeNode::Attribute(a) => a,
             _ => panic!("XmlTag's attributes contained non-attribute"),
         })
     }
 
-    pub fn attribute(&self, key: InternedString) -> Option<InternedString> {
+    pub fn attribute<'b>(&'b self, key: &'i str) -> Option<&'i str> {
         self.attributes()
             .find(|a| a.key() == key)
             .map(AttributeNode::val)
     }
 }
 
-impl XmlTree {
-    fn root_subtree(&self) -> XmlSubTree<'_> {
+impl<'i> XmlTree<'i> {
+    fn root_subtree(&self) -> XmlSubTree<'_, 'i> {
         XmlSubTree::from(&*self.root_subtree)
     }
 
-    pub(crate) fn root_tag(&self) -> XmlTag<'_> {
+    pub(crate) fn root_tag(&self) -> XmlTag<'_, 'i> {
         XmlTag {
             name: self.root.name,
             attributes: &self.root.attributes,
@@ -52,19 +52,19 @@ impl XmlTree {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub enum XmlNode<'a> {
-    Tag(XmlTag<'a>),
-    Text(InternedString),
+pub enum XmlNode<'a, 'i> {
+    Tag(XmlTag<'a, 'i>),
+    Text(&'i str),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct XmlChildren<'a> {
-    tree: XmlSubTree<'a>,
+pub struct XmlChildren<'a, 'i> {
+    tree: XmlSubTree<'a, 'i>,
     current: usize,
 }
 
-impl<'a> Iterator for XmlChildren<'a> {
-    type Item = XmlNode<'a>;
+impl<'a, 'i> Iterator for XmlChildren<'a, 'i> {
+    type Item = XmlNode<'a, 'i>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.current >= self.tree.0.len() {
@@ -74,7 +74,7 @@ impl<'a> Iterator for XmlChildren<'a> {
         let node = match &self.tree.0[self.current] {
             XmlTreeNode::Text(text) => {
                 self.current += 1;
-                XmlNode::Text(*text)
+                XmlNode::Text(text)
             }
             XmlTreeNode::Tag(treetag) => {
                 let tag = self.tree.tag(self.current);
@@ -93,13 +93,13 @@ impl<'a> Iterator for XmlChildren<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct XmlDescendants<'a> {
-    tree: XmlSubTree<'a>,
+pub struct XmlDescendants<'a, 'i> {
+    tree: XmlSubTree<'a, 'i>,
     current: usize,
 }
 
-impl<'a> Iterator for XmlDescendants<'a> {
-    type Item = XmlNode<'a>;
+impl<'a, 'i> Iterator for XmlDescendants<'a, 'i> {
+    type Item = XmlNode<'a, 'i>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.current >= self.tree.0.len() {
@@ -116,7 +116,7 @@ impl<'a> Iterator for XmlDescendants<'a> {
             }
             XmlTreeNode::Text(text) => {
                 self.current += 1;
-                XmlNode::Text(*text)
+                XmlNode::Text(text)
             }
             XmlTreeNode::Attribute(_) => {
                 panic!("Unexpected attribute node in XmlDescendants iterator")
@@ -127,29 +127,29 @@ impl<'a> Iterator for XmlDescendants<'a> {
     }
 }
 
-impl<'a> XmlSubTree<'a> {
-    pub const fn descendants(self) -> XmlDescendants<'a> {
+impl<'a, 'i> XmlSubTree<'a, 'i> {
+    pub const fn descendants(self) -> XmlDescendants<'a, 'i> {
         XmlDescendants {
             tree: self,
             current: 0,
         }
     }
 
-    pub const fn children(self) -> XmlChildren<'a> {
+    pub const fn children(self) -> XmlChildren<'a, 'i> {
         XmlChildren {
             tree: self,
             current: 0,
         }
     }
 
-    fn slice(self, start: usize, length: usize) -> &'a [XmlTreeNode] {
+    fn slice(self, start: usize, length: usize) -> &'a [XmlTreeNode<'i>] {
         &self.0[start..start + length]
     }
     fn subtree(self, start: usize, length: usize) -> Self {
         XmlSubTree(self.slice(start, length))
     }
 
-    fn tag(self, index: usize) -> XmlTag<'a> {
+    fn tag(self, index: usize) -> XmlTag<'a, 'i> {
         let XmlTreeNode::Tag(tag) = &self.0[index] else {
             panic!("tree.tag(index) called for index containing non-tag node")
         };

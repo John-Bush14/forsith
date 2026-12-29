@@ -9,40 +9,28 @@ pub struct InternedString(NonZeroU32);
 
 #[derive(Debug, Default)]
 pub struct StringInterner<'arena> {
-    key_map: HashMap<String, InternedString>,
-    str_map: Vec<&'arena str>,
+    key_map: HashMap<String, &'arena str>,
     arena: Arena<'arena, u8>,
 }
 
-impl StringInterner<'_> {
+impl<'arena> StringInterner<'arena> {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn interned(&mut self, s: &str) -> InternedString {
+    pub fn interned<'a>(&'a mut self, s: &'a str) -> &'arena str {
         #[allow(clippy::option_if_let_else)]
         match self.key_map.get(s) {
-            Some(interned) => *interned,
+            Some(interned) => interned,
             None => self.intern(s),
         }
     }
 
-    fn intern(&mut self, s: &str) -> InternedString {
-        let interned_s = InternedString(
-            u32::try_from(self.str_map.len() + 1)
-                .and_then(TryInto::try_into)
-                .expect("StringInterner's capacity exceeded u32::MAX-1"),
-        );
-        self.key_map.insert(s.to_string(), interned_s);
-        self.str_map.push(self.arena.alloc_str(s));
-
-        interned_s
-    }
-
-    #[must_use]
-    pub fn resolve(&self, interned: InternedString) -> &str {
-        self.str_map[interned.0.get() as usize - 1]
+    fn intern<'a>(&'a mut self, s: &'a str) -> &'arena str {
+        let str = self.arena.alloc_str(s);
+        self.key_map.insert(s.to_string(), str);
+        str
     }
 }
 
@@ -50,10 +38,10 @@ impl StringInterner<'_> {
 mod string_interner_tests {
     use super::*;
 
-    impl StringInterner<'_> {
-        fn asserted_interned(&mut self, s: &str) -> InternedString {
+    impl<'arena> StringInterner<'arena> {
+        fn asserted_interned(&mut self, s: &str) -> &'arena str {
             let i = self.interned(s);
-            assert_eq!(self.resolve(i), s);
+            assert_eq!(i, s);
             i
         }
     }
@@ -95,8 +83,8 @@ mod string_interner_tests {
 
         assert_eq!(first, second);
         assert_ne!(first, third);
-        assert_eq!(interner.resolve(first), "hello");
-        assert_eq!(interner.resolve(third), "world");
+        assert_eq!(first, "hello");
+        assert_eq!(third, "world");
     }
 
     #[test]
@@ -105,7 +93,7 @@ mod string_interner_tests {
         let large = "a".repeat(10_000);
 
         let intr = interner.asserted_interned(&large);
-        assert_eq!(interner.resolve(intr), large);
+        assert_eq!(intr, large);
     }
 
     #[test]
@@ -113,7 +101,7 @@ mod string_interner_tests {
         let mut interner = StringInterner::default();
 
         let intr = interner.asserted_interned("Hello, world! 💡");
-        assert_eq!(interner.resolve(intr), "Hello, world! 💡");
+        assert_eq!(intr, "Hello, world! 💡");
 
         let duplicate = interner.interned("Hello, world! 💡");
         assert_eq!(duplicate, intr);

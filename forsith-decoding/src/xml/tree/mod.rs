@@ -1,7 +1,7 @@
 use crate::xml::parser::XmlParser;
 use forsith_shared::{
     error::Result,
-    interner::{InternedString, StringInterner},
+    interner::{StringInterner},
 };
 
 mod creation;
@@ -11,56 +11,56 @@ mod traversal;
 pub use traversal::{XmlNode, XmlTag};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct XmlRootNode {
-    pub(crate) name: InternedString,
-    pub(crate) attributes: Box<[XmlTreeNode]>,
+pub struct XmlRootNode<'i> {
+    pub(crate) name: &'i str,
+    pub(crate) attributes: Box<[XmlTreeNode<'i>]>,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub enum XmlTreeNode {
-    Tag(XmlTagNode),
-    Attribute(AttributeNode),
-    Text(InternedString),
+pub enum XmlTreeNode<'i> {
+    Tag(XmlTagNode<'i>),
+    Attribute(AttributeNode<'i>),
+    Text(&'i str),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct AttributeNode {
-    key: InternedString,
-    val: InternedString,
+pub struct AttributeNode<'i> {
+    key: &'i str,
+    val: &'i str,
 }
-impl AttributeNode {
-    pub const fn key(&self) -> InternedString {
+impl<'i> AttributeNode<'i> {
+    pub const fn key(&self) -> &'i str {
         self.key
     }
-    pub const fn val(&self) -> InternedString {
+    pub const fn val<'b>(&'b self) -> &'i str {
         self.val
     }
-    pub(crate) const fn new(key: InternedString, val: InternedString) -> Self {
+    pub(crate) const fn new(key: &'i str, val: &'i str) -> Self {
         Self { key, val }
     }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct XmlTagNode {
-    pub(crate) name: InternedString,
+pub struct XmlTagNode<'i> {
+    pub(crate) name: &'i str,
     pub(crate) attributes: usize,
     /// excluding attributes and the index of the next non-child node
     pub(crate) len: usize,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct XmlTree {
-    pub(crate) root: XmlRootNode,
-    pub(crate) root_subtree: Box<[XmlTreeNode]>,
+pub struct XmlTree<'i> {
+    pub(crate) root: XmlRootNode<'i>,
+    pub(crate) root_subtree: Box<[XmlTreeNode<'i>]>,
 }
 
-impl XmlTree {
-    pub(crate) fn parse(parser: &mut XmlParser, interner: &mut StringInterner) -> Result<Self> {
+impl<'i> XmlTree<'i> {
+    pub(crate) fn parse(parser: &mut XmlParser, interner: &mut StringInterner<'i>) -> Result<Self> {
         XmlTreeBuilder::parse(parser, interner).map(std::convert::Into::into)
     }
 
     #[must_use]
-    pub fn root(&self) -> XmlTag<'_> {
+    pub fn root(&self) -> XmlTag<'_, 'i> {
         self.root_tag()
     }
 }

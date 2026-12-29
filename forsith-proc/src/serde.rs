@@ -1,4 +1,4 @@
-use std::iter::{Once, once};
+use std::iter::once;
 
 use forsith_base::{
     proc_macro::{
