@@ -1,12 +1,14 @@
-use std::iter::once;
+use std::iter::{Once, once};
 
 use forsith_base::{
     proc_macro::{
         Delimiter, Group, Ident, Literal, TokenStream, TokenTree,
         items::{
             Attribute, FunctionDefinition, FunctionParam, ItemDefinition, Visibility,
-            enum_definition::{EnumDefinition, EnumVariantFields},
-            generics_definition::{GenericParam, WhereClause},
+            enum_definition::{
+                EnumDefinition, EnumVariant, EnumVariantFields, EnumVariantUnnamedField,
+            },
+            generics_definition::{GenericParam, GenericsDefinition, WhereClause},
             parsing::{DeriveInput, parse_derive_input},
             struct_definition::{
                 NamedStructField, StructDefinition, StructFields, UnnamedStructField,
@@ -249,6 +251,63 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
     }
 }
 
+fn enum_variant_to_serialize_struct(
+    generics: &GenericsDefinition,
+    variant: &EnumVariant,
+) -> StructDefinition {
+    let phantom = UnnamedStructField {
+        ty: quote! {core::marker::PhantomData<((@ generics.inner_param_usage(None)))>},
+        visibility: Visibility::Private,
+        attributes: vec![Attribute {
+            name: Ident::new("serde"),
+            args: Some(Group::new(
+                Delimiter::Parenthesis,
+                quote!((@ Literal::Str("skip".to_string()))),
+            )),
+        }],
+    };
+
+    let field_map = |f: &EnumVariantUnnamedField| UnnamedStructField {
+        ty: quote!(&'__a (@ &f.ty)),
+        visibility: Visibility::Private,
+        attributes: vec![],
+    };
+
+    let fields = match variant.fields {
+        EnumVariantFields::Struct(ref fields) => StructFields::Named(
+            once(phantom.named(Ident::new("__phantom")))
+                .chain(fields.iter().map(|f| NamedStructField {
+                    name: f.name.clone(),
+                    field: field_map(&f.field),
+                }))
+                .collect(),
+        ),
+        EnumVariantFields::Tuple(ref fields) => {
+            StructFields::Tuple(once(phantom).chain(fields.iter().map(field_map)).collect())
+        }
+        EnumVariantFields::Unit => unreachable!(),
+    };
+
+    let mut struct_def = StructDefinition {
+        name: Ident::new(&format!("__{}", variant.ident)),
+        fields,
+        generics: generics.clone(),
+        visibility: Visibility::Private,
+        attributes: vec![],
+    };
+
+    let params = &mut struct_def.generics.params;
+
+    params.push(GenericParam::Lifetime(Ident::new("__a")));
+
+    if params.len() > 1 {
+        let last = params.len() - 1;
+        params.swap(0, last);
+    }
+
+    struct_def
+}
+
 fn derive_serialize_enum(def: &EnumDefinition) -> TokenStream {
     let mut impl_generics = def.generics.clone();
 
@@ -281,110 +340,21 @@ fn derive_serialize_enum(def: &EnumDefinition) -> TokenStream {
         let variant_ty = if matches!(variant.fields, EnumVariantFields::Unit) {
             quote!(())
         } else {
-            let phantom = UnnamedStructField {
-                ty: quote! {core::marker::PhantomData<((@ def.generics.inner_param_usage(None)))>},
-                visibility: Visibility::Private,
-                attributes: vec![Attribute {
-                    name: Ident::new("serde"),
-                    args: Some(Group::new(
-                        Delimiter::Parenthesis,
-                        quote!((@ Literal::Str("skip".to_string()))),
-                    )),
-                }],
-            };
-
-            let fields = match variant.fields {
-                EnumVariantFields::Struct(ref fields) => StructFields::Named(
-                    fields
-                        .iter()
-                        .map(|f| NamedStructField {
-                            name: f.name.clone(),
-                            field: UnnamedStructField {
-                                visibility: Visibility::Private,
-                                ty: quote!(&'__a (@ &f.field.ty)),
-                                attributes: vec![],
-                            },
-                        })
-                        .chain(once(NamedStructField {
-                            name: Ident::new("__phantom"),
-                            field: phantom,
-                        }))
-                        .collect(),
-                ),
-                EnumVariantFields::Tuple(ref fields) => StructFields::Tuple(
-                    fields
-                        .iter()
-                        .map(|f| UnnamedStructField {
-                            visibility: Visibility::Private,
-                            ty: quote!(&'__a (@ &f.ty)),
-                            attributes: vec![],
-                        })
-                        .chain(once(phantom))
-                        .collect(),
-                ),
-                EnumVariantFields::Unit => unreachable!(),
-            };
-
-            let mut struct_def = StructDefinition {
-                name: Ident::new(&format!("__{}", variant.ident)),
-                fields,
-                generics: def.generics.clone(),
-                visibility: Visibility::Private,
-                attributes: vec![],
-            };
-
-            struct_def
-                .generics
-                .params
-                .push(GenericParam::Lifetime(Ident::new("__a")));
+            let mut struct_def = enum_variant_to_serialize_struct(&def.generics, variant);
 
             outer_body.extend(derive_serialize_struct(&struct_def));
 
-            match struct_def.fields {
-                StructFields::Unit => unreachable!(),
-                StructFields::Tuple(ref mut fields) => {
-                    fields.last_mut().unwrap().attributes = vec![];
-                }
-                StructFields::Named(ref mut fields) => {
-                    fields.last_mut().unwrap().field.attributes = vec![];
-                }
-            }
+            *struct_def.fields.get_mut(0).unwrap().attributes = vec![];
 
             struct_def.to_tokens(&mut outer_body);
 
-            *struct_def.generics.params.last_mut().unwrap() =
-                GenericParam::Lifetime(Ident::new("__s"));
-            serialize_clauses.extend(quote!(+ serde::Serialize<(@ &struct_def.name) (@ struct_def.generics.param_usage(None))>));
+            serialize_clauses.extend(quote!(+ serde::Serialize<(@ &struct_def.name) (@ struct_def.generics.param_usage(Some(&[quote!(__s)])))>));
 
-            match struct_def.fields {
-                StructFields::Unit => unreachable!(),
-                StructFields::Tuple(ref mut fields) => {
-                    fields.pop().unwrap();
-                }
-                StructFields::Named(ref mut fields) => {
-                    fields.pop().unwrap();
-                }
-            }
-            *struct_def.generics.params.last_mut().unwrap() =
-                GenericParam::Lifetime(Ident::new("_"));
+            let use_pattern = struct_def
+                .fields
+                .use_pattern(once(quote!(core::marker::PhantomData)));
 
-            let mut use_pattern = struct_def.fields.use_pattern();
-
-            let group = use_pattern
-                .iter_mut()
-                .find_map(|tt| match tt {
-                    TokenTree::Group(group) => Some(group),
-                    _ => None,
-                })
-                .unwrap();
-
-            if matches!(struct_def.fields, StructFields::Named(_)) {
-                group.stream.extend(quote!(__phantom: ));
-            }
-
-            group.stream.extend(quote!(core::marker::PhantomData));
-
-            quote!((@ &struct_def.name)::(@ struct_def.generics.param_usage(None)) (@ use_pattern))
+            quote!((@ &struct_def.name)::(@ struct_def.generics.param_usage(Some(&[quote!(_)]))) (@ use_pattern))
         };
 
         cases.extend(quote! {{

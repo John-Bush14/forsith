@@ -1,4 +1,4 @@
-use core::iter::Peekable;
+use core::iter::{Once, Peekable};
 
 use crate::{
     proc_macro::{
@@ -34,6 +34,14 @@ pub struct StructField<'a> {
     pub attributes: &'a Vec<Attribute>,
 }
 
+#[derive(Debug)]
+pub struct StructFieldMut<'a> {
+    pub name: TokenTree,
+    pub ty: &'a mut TokenStream,
+    pub visibility: &'a mut Visibility,
+    pub attributes: &'a mut Vec<Attribute>,
+}
+
 #[derive(Debug, Clone)]
 pub enum StructFields {
     Named(Vec<NamedStructField>),
@@ -51,6 +59,11 @@ impl UnnamedStructField {
             ty: parse_type_until(stream, |tt| tt.is_punct(PunctChar::Comma), true),
             attributes,
         }
+    }
+
+    #[must_use]
+    pub const fn named(self, name: Ident) -> NamedStructField {
+        NamedStructField { name, field: self }
     }
 }
 
@@ -118,16 +131,69 @@ impl StructFields {
         }
     }
 
-    #[must_use]
-    pub fn use_pattern(&self) -> TokenStream {
+    pub fn get_mut(&mut self, index: usize) -> Option<StructFieldMut<'_>> {
         match self {
-            Self::Named(fields) => quote! {
-                { (@ fields.iter().map(|f| quote!((@ &f.name),)).collect::<TokenStream>()) }
-            },
-            Self::Tuple(fields) => quote! {
-                ((@ fields.iter().enumerate().map(|(i, _)| quote!((@ Ident::new(&format!("_{i}"))),)).collect::<TokenStream>()))
-            },
+            Self::Named(fields) => fields.get_mut(index).map(|f| StructFieldMut {
+                name: TokenTree::Ident(f.name.clone()),
+                ty: &mut f.field.ty,
+                visibility: &mut f.field.visibility,
+                attributes: &mut f.field.attributes,
+            }),
+            Self::Tuple(fields) => fields.get_mut(index).map(|f| StructFieldMut {
+                name: TokenTree::Literal(Literal::Integer(index, None)),
+                ty: &mut f.ty,
+                visibility: &mut f.visibility,
+                attributes: &mut f.attributes,
+            }),
+            Self::Unit => None,
+        }
+    }
+
+    #[must_use]
+    pub fn use_pattern<I>(&self, mut exprs: I) -> TokenStream
+    where
+        I: Iterator<Item = TokenStream>,
+    {
+        match self {
+            Self::Named(fields) => Group::new(
+                Delimiter::Brace,
+                fields
+                    .iter()
+                    .map(|f| {
+                        exprs.next().map_or_else(
+                            || quote!((@ &f.name),),
+                            |expr| quote!((@ &f.name): (@ expr),),
+                        )
+                    })
+                    .collect::<TokenStream>(),
+            )
+            .to_token_stream(),
+            Self::Tuple(fields) => {
+                let mut fields_iter = fields.iter();
+                let mut tt: TokenStream = exprs
+                    .map(|expr| {
+                        fields_iter.next().unwrap();
+                        quote!((@ expr),)
+                    })
+                    .collect();
+
+                tt.extend(
+                    fields_iter
+                        .enumerate()
+                        .map(|(i, _)| quote!((@ Ident::new(&format!("_{i}"))),)),
+                );
+
+                Group::new(Delimiter::Parenthesis, tt).to_token_stream()
+            }
             Self::Unit => TokenStream::new(),
+        }
+    }
+
+    pub fn pop(&mut self) -> Option<()> {
+        match self {
+            Self::Named(fields) => fields.pop().map(|_| ()),
+            Self::Tuple(fields) => fields.pop().map(|_| ()),
+            Self::Unit => None,
         }
     }
 
