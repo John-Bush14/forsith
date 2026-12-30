@@ -77,7 +77,7 @@ impl<'a, 'i> Iterator for XmlChildren<'a, 'i> {
                 XmlNode::Text(text)
             }
             XmlTreeNode::Tag(treetag) => {
-                let tag = self.tree.tag(self.current);
+                let tag = self.tree.child_tag(self.current);
 
                 self.current += 1 + treetag.attributes + treetag.len;
 
@@ -108,7 +108,7 @@ impl<'a, 'i> Iterator for XmlDescendants<'a, 'i> {
 
         let node = match &self.tree.0[self.current] {
             XmlTreeNode::Tag(_) => {
-                let tag = self.tree.tag(self.current);
+                let tag = self.tree.child_tag(self.current);
 
                 self.current += 1 + tag.attributes.len();
 
@@ -142,6 +142,34 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
         }
     }
 
+    pub fn find_child_tags<const N: usize>(self, names: [&str; N]) -> [Option<XmlTag<'a, 'i>>; N] {
+        let mut result: [Option<XmlTag<'a, 'i>>; N] = [const { None }; N];
+        let mut found = 0;
+
+        for node in self.children() {
+            let XmlNode::Tag(tag) = node else {
+                continue;
+            };
+
+            if let Some((i, _)) = names.iter().enumerate().find(|(_, n)| tag.name() == **n)
+                && result[i].is_none()
+            {
+                result[i] = Some(tag);
+                found += 1;
+                if found == N {
+                    break;
+                }
+            }
+        }
+
+        result
+    }
+
+    pub fn find_child_tag(self, name: &'i str) -> Option<XmlTag<'a, 'i>> {
+        let [t] = self.find_child_tags([name]);
+        t
+    }
+
     fn slice(self, start: usize, length: usize) -> &'a [XmlTreeNode<'i>] {
         &self.0[start..start + length]
     }
@@ -149,7 +177,7 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
         XmlSubTree(self.slice(start, length))
     }
 
-    fn tag(self, index: usize) -> XmlTag<'a, 'i> {
+    fn child_tag(self, index: usize) -> XmlTag<'a, 'i> {
         let XmlTreeNode::Tag(tag) = &self.0[index] else {
             panic!("tree.tag(index) called for index containing non-tag node")
         };
