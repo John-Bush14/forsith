@@ -6,6 +6,7 @@ members = [
     "forsith-decoding",
     "forsith-proc",
     "forsith-shared",
+    "forsith-graphics",
 ]
 
 [profile.bench]

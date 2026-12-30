@@ -1,8 +1,15 @@
 [package]
-name = "forsith-vulkan"
+name = "forsith-graphics"
 version = "0.1.0"
 edition = "2021"
+build = "generation/main.rs"
 
 [dependencies]
-shared = { path = "../forsith-shared", package = "forsith-shared" }
+forsith-shared = { path = "../forsith-shared", package = "forsith-shared" }
 paste = "1.0.15"
+
+[build-dependencies]
+forsith-shared = { path = "../forsith-shared", package = "forsith-shared" }
+forsith-base = { path = "../forsith-base", package = "forsith-base" }
+ureq = "3.6.1"
+forsith-decoding = { path = "../forsith-decoding", features = ["xml"] }
