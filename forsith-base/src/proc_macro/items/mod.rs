@@ -10,6 +10,8 @@ pub mod struct_definition;
 
 pub mod enum_definition;
 
+pub mod type_alias_definition;
+
 pub mod generics_definition;
 use generics_definition::GenericsDefinition;
 

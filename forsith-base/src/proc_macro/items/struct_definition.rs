@@ -65,6 +65,15 @@ impl UnnamedStructField {
     pub const fn named(self, name: Ident) -> NamedStructField {
         NamedStructField { name, field: self }
     }
+
+    #[must_use]
+    pub const fn new_private(ty: TokenStream) -> Self {
+        Self {
+            ty,
+            visibility: Visibility::Private,
+            attributes: Vec::new(),
+        }
+    }
 }
 
 impl NamedStructField {
