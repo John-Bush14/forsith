@@ -1,7 +1,39 @@
+use core::fmt::Display;
+
+use forsith_proc::{Deref, DerefMut};
+
 use crate::{
     arena::Arena,
     collections::{Map, hashmap::HashMap},
 };
+
+#[derive(Deref, DerefMut, Debug, Clone, Copy)]
+pub struct InternedString<'i>(&'i str);
+
+impl PartialEq<Self> for InternedString<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_ptr() == other.0.as_ptr()
+    }
+}
+impl Eq for InternedString<'_> {}
+
+impl Display for InternedString<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl PartialEq<&str> for InternedString<'_> {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<InternedString<'_>> for &str {
+    fn eq(&self, other: &InternedString<'_>) -> bool {
+        *self == other.0
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct StringInterner<'arena> {
@@ -15,17 +47,26 @@ impl<'arena> StringInterner<'arena> {
         Self::default()
     }
 
-    pub fn interned<'a>(&'a mut self, s: &'a str) -> &'arena str {
+    pub fn interned<'a>(&'a mut self, s: &'a str) -> InternedString<'arena> {
         match self.key_map.get_kv(s) {
-            Some((interned, ())) => interned,
+            Some((interned, ())) => InternedString(interned),
             None => self.intern(s),
         }
     }
 
-    fn intern<'a>(&'a mut self, s: &'a str) -> &'arena str {
+    fn intern<'a>(&'a mut self, s: &'a str) -> InternedString<'arena> {
         let str = self.arena.alloc_str(s);
+
+        if self.key_map.growth_left() == 0 {
+            self.key_map.insert("", ());
+
+            if s.is_empty() {
+                return InternedString("");
+            }
+        }
+
         self.key_map.insert(str, ());
-        str
+        InternedString(str)
     }
 }
 
@@ -34,7 +75,7 @@ mod string_interner_tests {
     use super::*;
 
     impl<'arena> StringInterner<'arena> {
-        fn asserted_interned(&mut self, s: &str) -> &'arena str {
+        fn asserted_interned(&mut self, s: &str) -> InternedString<'arena> {
             let i = self.interned(s);
             assert_eq!(i, s);
             i
@@ -88,7 +129,7 @@ mod string_interner_tests {
         let large = "a".repeat(10_000);
 
         let intr = interner.asserted_interned(&large);
-        assert_eq!(intr, large);
+        assert_eq!(*intr, large);
     }
 
     #[test]

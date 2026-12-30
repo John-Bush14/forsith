@@ -1,10 +1,6 @@
 use forsith_proc::{Deref, DerefMut, IsVariant};
 use forsith_shared::{
-    bail,
-    buffers::CursorString,
-    errmsg,
-    error::Result,
-    interner::{StringInterner},
+    bail, buffers::CursorString, errmsg, error::Result, interner::{InternedString, StringInterner},
 };
 use std::{io::BufRead, str::FromStr};
 
@@ -29,7 +25,7 @@ pub enum ParsedContentItem<'i> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deref)]
 pub struct ParsedTag<'i> {
-    pub name: &'i str,
+    pub name: InternedString<'i>,
     pub attributes: Vec<AttributeNode<'i>>,
     #[deref]
     pub kind: TagKind,
@@ -129,7 +125,7 @@ impl XmlParser<'_> {
         Ok(Some(()))
     }
 
-    pub fn name<'i>(&mut self, interner: &mut StringInterner<'i>) -> Result<&'i str> {
+    pub fn name<'i>(&mut self, interner: &mut StringInterner<'i>) -> Result<InternedString<'i>> {
         let name_end = self
             .remaining_str()
             .find(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')

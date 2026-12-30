@@ -1,7 +1,6 @@
 use crate::xml::parser::XmlParser;
 use forsith_shared::{
-    error::Result,
-    interner::{StringInterner},
+    error::Result, interner::{InternedString, StringInterner},
 };
 
 mod creation;
@@ -12,7 +11,7 @@ pub use traversal::{XmlNode, XmlTag};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct XmlRootNode<'i> {
-    pub(crate) name: &'i str,
+    pub(crate) name: InternedString<'i>,
     pub(crate) attributes: Box<[XmlTreeNode<'i>]>,
 }
 
@@ -20,29 +19,29 @@ pub struct XmlRootNode<'i> {
 pub enum XmlTreeNode<'i> {
     Tag(XmlTagNode<'i>),
     Attribute(AttributeNode<'i>),
-    Text(&'i str),
+    Text(InternedString<'i>),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct AttributeNode<'i> {
-    key: &'i str,
-    val: &'i str,
+    key: InternedString<'i>,
+    val: InternedString<'i>,
 }
 impl<'i> AttributeNode<'i> {
-    pub const fn key(&self) -> &'i str {
+    pub const fn key(&self) -> InternedString<'i> {
         self.key
     }
-    pub const fn val<'b>(&'b self) -> &'i str {
+    pub const fn val<'b>(&'b self) -> InternedString<'i> {
         self.val
     }
-    pub(crate) const fn new(key: &'i str, val: &'i str) -> Self {
+    pub(crate) const fn new(key: InternedString<'i>, val: InternedString<'i>) -> Self {
         Self { key, val }
     }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct XmlTagNode<'i> {
-    pub(crate) name: &'i str,
+    pub(crate) name: InternedString<'i>,
     pub(crate) attributes: usize,
     /// excluding attributes and the index of the next non-child node
     pub(crate) len: usize,

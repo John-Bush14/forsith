@@ -1,4 +1,5 @@
 use forsith_proc::Deref;
+use forsith_shared::interner::InternedString;
 
 use crate::xml::tree::{AttributeNode, XmlTree, XmlTreeNode};
 
@@ -12,14 +13,14 @@ impl<'a, 'i> From<&'a [XmlTreeNode<'i>]> for XmlSubTree<'a, 'i> {
 
 #[derive(Debug, PartialEq, Eq, Clone, Deref)]
 pub struct XmlTag<'a, 'i> {
-    name: &'i str,
+    name: InternedString<'i>,
     attributes: &'a [XmlTreeNode<'i>],
     #[deref]
     subtree: XmlSubTree<'a, 'i>,
 }
 
 impl<'i> XmlTag<'_, 'i> {
-    pub const fn name(&self) -> &'i str {
+    pub const fn name(&self) -> InternedString<'i> {
         self.name
     }
 
@@ -30,9 +31,9 @@ impl<'i> XmlTag<'_, 'i> {
         })
     }
 
-    pub fn attribute<'b>(&'b self, key: &'i str) -> Option<&'i str> {
+    pub fn attribute<'b>(&'b self, key: impl PartialEq<InternedString<'i>>) -> Option<InternedString<'i>> {
         self.attributes()
-            .find(|a| a.key() == key)
+            .find(|a| key == a.key())
             .map(AttributeNode::val)
     }
 }
@@ -54,7 +55,7 @@ impl<'i> XmlTree<'i> {
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum XmlNode<'a, 'i> {
     Tag(XmlTag<'a, 'i>),
-    Text(&'i str),
+    Text(InternedString<'i>),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -74,7 +75,7 @@ impl<'a, 'i> Iterator for XmlChildren<'a, 'i> {
         let node = match &self.tree.0[self.current] {
             XmlTreeNode::Text(text) => {
                 self.current += 1;
-                XmlNode::Text(text)
+                XmlNode::Text(*text)
             }
             XmlTreeNode::Tag(treetag) => {
                 let tag = self.tree.child_tag(self.current);
@@ -116,7 +117,7 @@ impl<'a, 'i> Iterator for XmlDescendants<'a, 'i> {
             }
             XmlTreeNode::Text(text) => {
                 self.current += 1;
-                XmlNode::Text(text)
+                XmlNode::Text(*text)
             }
             XmlTreeNode::Attribute(_) => {
                 panic!("Unexpected attribute node in XmlDescendants iterator")
@@ -142,7 +143,7 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
         }
     }
 
-    pub fn find_child_tags<const N: usize>(self, names: [&str; N]) -> [Option<XmlTag<'a, 'i>>; N] {
+    pub fn find_child_tags<const N: usize, T: PartialEq<InternedString<'i>>>(self, names: [T; N]) -> [Option<XmlTag<'a, 'i>>; N] {
         let mut result: [Option<XmlTag<'a, 'i>>; N] = [const { None }; N];
         let mut found = 0;
 
@@ -151,7 +152,7 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
                 continue;
             };
 
-            if let Some((i, _)) = names.iter().enumerate().find(|(_, n)| tag.name() == **n)
+            if let Some((i, _)) = names.iter().enumerate().find(|(_, n)| **n == tag.name())
                 && result[i].is_none()
             {
                 result[i] = Some(tag);
@@ -165,7 +166,7 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
         result
     }
 
-    pub fn find_child_tag(self, name: &'i str) -> Option<XmlTag<'a, 'i>> {
+    pub fn find_child_tag(self, name: &str) -> Option<XmlTag<'a, 'i>> {
         let [t] = self.find_child_tags([name]);
         t
     }

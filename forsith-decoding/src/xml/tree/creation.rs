@@ -3,9 +3,7 @@ use crate::xml::{
     tree::{XmlRootNode, XmlTagNode, XmlTree, XmlTreeNode},
 };
 use forsith_shared::{
-    bail, ensure, errmsg,
-    error::{Result, ResultContext},
-    interner::{StringInterner},
+    bail, ensure, errmsg, error::{Result, ResultContext}, interner::{InternedString, StringInterner},
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -93,7 +91,7 @@ impl<'i> XmlTreeBuilder<'i> {
         &mut self,
         parser: &mut XmlParser,
         interner: &mut StringInterner<'i>,
-        parent: &'i str,
+        parent: InternedString<'i>,
     ) -> Result<()> {
         (|| {
             loop {
@@ -109,8 +107,8 @@ impl<'i> XmlTreeBuilder<'i> {
                     ensure!(
                         tag.name == parent,
                         "Element not closed properly: expected </{}>, found </{}>",
-                        parent,
-                        tag.name
+                        *parent,
+                        *tag.name
                     );
 
                     return Ok(());
@@ -127,6 +125,6 @@ impl<'i> XmlTreeBuilder<'i> {
                 self.update_len(tag_index);
             }
         })()
-        .with_context(|| format!("Failed to parse content of <{parent}>"))
+        .with_context(|| format!("Failed to parse content of <{}>", *parent))
     }
 }
