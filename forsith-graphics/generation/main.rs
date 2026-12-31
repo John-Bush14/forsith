@@ -18,12 +18,16 @@ use forsith_base::{
     quote,
 };
 use forsith_decoding::xml::{XmlDocument, XmlNode, XmlTag};
-use forsith_shared::proc_macro::{
-    items::{
-        generics_definition::{GenericParam, GenericsDefinition},
-        TypeAliasDefinition,
+use forsith_shared::{
+    intern_table,
+    interner::{InternedString, StringInterner},
+    proc_macro::{
+        items::{
+            generics_definition::{GenericParam, GenericsDefinition},
+            TypeAliasDefinition,
+        },
+        Ident,
     },
-    Ident,
 };
 
 const PROLOG: &str = r#"
@@ -56,16 +60,68 @@ fn output_file() -> PathBuf {
         .join("generated.rs")
 }
 
-fn generate_bindings(registry: Vec<u8>, tt: &mut TokenStream) {
-    let (reg, _int) =
-        XmlDocument::parse(registry.into()).expect("Failed to parse Vulkan registry XML");
-    let root = reg.tree().root();
+intern_table!(InternTable[
+    "platforms",
+    "tags",
+    "types",
+    "enums",
+    "comment",
+    "commands",
+    "feature",
+    "extensions",
+    "formats",
+    "dynamicstates",
+    "spirvextensions",
+    "spirvcapabilities",
+    "sync",
+    "videocodecs",
+    "bitmask",
+    "name",
+    "type",
+    "constants",
+    "value",
+    "bitpos",
+    "handle",
+    "require",
+    def_handle: "VK_DEFINE_HANDLE",
+    def_nondispatch: "VK_DEFINE_NON_DISPATCHABLE_HANDLE",
+]);
 
-    let [Some(platforms), Some(tags), Some(types)] =
-        root.find_child_tags(["platforms", "tags", "types"])
-    else {
-        panic!("Missing <platforms>, <tags>, or <types> in Vulkan registry XML");
-    };
+fn generate_bindings(registry: Vec<u8>, tt: &mut TokenStream) {
+    let (registry, mut interner) =
+        XmlDocument::parse(registry.into()).expect("Failed to parse Vulkan registry XML");
+
+    let int = InternTable::new(&mut interner);
+
+    let mut enum_generator = EnumGenerator::new(&int);
+
+    for child in registry.tree().root().children() {
+        let XmlNode::Tag(tag) = child else {
+            panic!("Expected <registry> child to be a tag");
+        };
+
+        match tag.name() {
+            s if s == int.platforms => (),
+            s if s == int.tags => (),
+            s if s == int.types => generate_types(tag, tt, &int),
+            s if s == int.enums => enum_generator.generate(tag, tt),
+            s if s == int.comment => (),
+            s if s == int.commands => (),
+            s if s == int.feature => (),
+            s if s == int.extensions => (),
+            s if s == int.formats => (),
+            s if s == int.dynamicstates => (),
+            s if s == int.spirvextensions => (),
+            s if s == int.spirvcapabilities => (),
+            s if s == int.sync => (),
+            s if s == int.videocodecs => (),
+            _ => panic!("Unexpected <registry> child tag: {}", tag.name()),
+        }
+    }
+}
+
+fn generate_types(types: XmlTag, tt: &mut TokenStream, int: &InternTable) {
+    let mut handle_generator = HandleGenerator::new(int);
 
     for tag in types.children() {
         let XmlNode::Tag(tag) = tag else {
@@ -80,59 +136,91 @@ fn generate_bindings(registry: Vec<u8>, tt: &mut TokenStream) {
             Some(v) => v,
             None => tag
                 .attribute("requires")
-                .map(|_| "require")
+                .map(|_| int.require)
                 .expect("<types> child tag without category or requires attribute"),
         };
 
         match category {
-            "handle" => generate_handle(tag, tt),
+            s if s == int.handle => handle_generator.generate(tt, tag),
             _ => (),
         }
     }
 }
 
-fn generate_handle(tag: XmlTag, tt: &mut TokenStream) {
-    let generics = GenericsDefinition::default();
-
+fn generate_if_alias(tag: &XmlTag, tt: &mut TokenStream) -> bool {
     if let Some(alias) = tag.attribute("alias") {
-        return TypeAliasDefinition {
-            name: Ident::new(
-                tag.attribute("name")
-                    .expect("Handle Alias missing name attribute"),
-            ),
-            generics: generics.clone(),
+        TypeAliasDefinition {
+            name: Ident::new(*tag.attribute("name").expect("Missing name attribute")),
+            generics: Default::default(),
             attributes: vec![],
             visibility: Default::default(),
-            ty: quote!( (@ Ident::new(alias) ) ( @ generics.param_usage(None) ) ),
+            ty: quote!((@ Ident::new(*alias) )),
+        }
+        .to_tokens(tt);
+
+        return true;
+    }
+
+    false
+}
+
+struct HandleGenerator<'a, 'i> {
+    int: &'a InternTable<'i>,
+}
+
+impl<'a, 'i> HandleGenerator<'a, 'i> {
+    fn new(int: &'a InternTable<'i>) -> Self {
+        Self { int }
+    }
+
+    fn generate(&mut self, tt: &mut TokenStream, tag: XmlTag) {
+        if generate_if_alias(&tag, tt) {
+            return;
+        };
+
+        let [Some(ty), Some(name)] = tag.find_child_tags(["type", "name"]) else {
+            panic!("Handle tag missing <type> or <name> child");
+        };
+
+        let ty = match ty.children().next() {
+            Some(XmlNode::Text(text)) => match text {
+                s if s == self.int.def_handle => Ident::new("DispatchableHandle"),
+                s if s == self.int.def_nondispatch => Ident::new("NonDispatchableHandle"),
+                _ => panic!("Unknown handle type: {text}"),
+            },
+            _ => panic!("Handle <type> child is not text"),
+        };
+
+        StructDefinition {
+            name: Ident::new(*name.text().expect("Handle <name> child is not text")),
+            generics: Default::default(),
+            attributes: vec![],
+            visibility: Default::default(),
+            fields: StructFields::Tuple(vec![
+                UnnamedStructField::new_private(quote!((@ ty ))),
+                UnnamedStructField::new_private(quote!((@ Ident::new("PhantomData")))),
+            ]),
         }
         .to_tokens(tt);
     }
+}
 
-    let [Some(ty), Some(name)] = tag.find_child_tags(["type", "name"]) else {
-        panic!("Handle tag missing <type> or <name> child");
-    };
+struct EnumGenerator<'a, 'i> {
+    int: &'a InternTable<'i>,
+    variants: Vec<(InternedString<'i>, usize, Option<InternedString<'i>>)>,
+}
 
-    let ty = match ty.children().next() {
-        Some(XmlNode::Text(text)) => match text {
-            "VK_DEFINE_HANDLE" => quote!( (@ Ident::new("Handle") ) ),
-            "VK_DEFINE_NON_DISPATCHABLE_HANDLE" => {
-                quote!( (@ Ident::new("NonDispatchableHandle") ) )
-            }
-            _ => panic!("Unknown handle type: {text}"),
-        },
-        _ => panic!("Handle <type> child is not text"),
-    };
+impl<'a, 'i> EnumGenerator<'a, 'i> {
+    fn new(int: &'a InternTable<'i>) -> Self {
+        Self {
+            int,
+            variants: Vec::new(),
+        }
+    }
 
-    StructDefinition {
-        name: Ident::new(name.name()),
-        generics: generics.clone(),
-        attributes: vec![],
-        visibility: Default::default(),
-        fields: StructFields::Tuple(vec![
-            UnnamedStructField::new_private(ty),
-            UnnamedStructField::new_private(
-                quote!( (@ Ident::new("PhantomData") ) ( @ generics.param_usage(None) ) ),
-            ),
-        ]),
-    }.to_tokens(tt);
+    fn generate(&mut self, tag: XmlTag, tt: &mut TokenStream) {
+        let [Some(name), Some(ty)] = tag.find_attributes([self.int.name, self.int.r#type]) else {
+            panic!("<enums> tag missing name or type attributes");
+        };
+    }
 }

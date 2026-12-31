@@ -1,4 +1,5 @@
 use crate::xml::parser::XmlParser;
+use forsith_proc::{TryUnwrapVariant, UnwrapVariant};
 use forsith_shared::{
     error::Result, interner::{InternedString, StringInterner},
 };
@@ -15,7 +16,7 @@ pub struct XmlRootNode<'i> {
     pub(crate) attributes: Box<[XmlTreeNode<'i>]>,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, UnwrapVariant, TryUnwrapVariant)]
 pub enum XmlTreeNode<'i> {
     Tag(XmlTagNode<'i>),
     Attribute(AttributeNode<'i>),

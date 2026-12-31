@@ -1,4 +1,4 @@
-use forsith_proc::Deref;
+use forsith_proc::{Deref, TryUnwrapVariant, UnwrapVariant};
 use forsith_shared::interner::InternedString;
 
 use crate::xml::tree::{AttributeNode, XmlTree, XmlTreeNode};
@@ -24,6 +24,10 @@ impl<'i> XmlTag<'_, 'i> {
         self.name
     }
 
+    pub fn text(&self) -> Option<InternedString<'i>> {
+        self.children().next().map(|t| t.try_unwrap_text().ok()).flatten()
+    }
+
     pub fn attributes(&self) -> impl Iterator<Item = &AttributeNode<'i>> {
         self.attributes.iter().map(|a| match a {
             XmlTreeNode::Attribute(a) => a,
@@ -35,6 +39,26 @@ impl<'i> XmlTag<'_, 'i> {
         self.attributes()
             .find(|a| key == a.key())
             .map(AttributeNode::val)
+    }
+
+    #[must_use]
+    pub fn find_attributes<'b, const N: usize>(&'b self, type_int: [impl PartialEq<InternedString<'i>>; N]) -> [Option<InternedString<'i>>; N] {
+        let mut result: [Option<InternedString<'i>>; N] = [const { None }; N];
+        let mut found = 0;
+
+        for attr in self.attributes() {
+            if let Some((i, _)) = type_int.iter().enumerate().find(|(_, n)| **n == attr.key())
+                && result[i].is_none()
+            {
+                result[i] = Some(attr.val());
+                found += 1;
+                if found == N {
+                    break;
+                }
+            }
+        }
+
+        result
     }
 }
 
@@ -52,7 +76,7 @@ impl<'i> XmlTree<'i> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, UnwrapVariant, TryUnwrapVariant)]
 pub enum XmlNode<'a, 'i> {
     Tag(XmlTag<'a, 'i>),
     Text(InternedString<'i>),
