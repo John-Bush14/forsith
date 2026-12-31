@@ -53,6 +53,8 @@ pub mod ffi;
 
 pub mod rng;
 
+pub mod bitflags;
+
 pub use forsith_base::{casing, const_for, proc_macro};
 // use forsith_proc::Serialize;
 

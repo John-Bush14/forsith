@@ -1,8 +1,6 @@
 use core::{
-    fmt::{Debug, Display},
-    ops::{
-        Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div,
-        DivAssign, Mul, MulAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
+    fmt::{Debug, Display}, ops::{
+        Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign, Mul, MulAssign, Not, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
     },
 };
 
@@ -26,6 +24,7 @@ pub trait ArithmeticOperations:
 pub trait BitOperations:
     From<bool>
     + BitAnd<Output = Self>
+    + Not<Output = Self>
     + BitOr<Output = Self>
     + BitXor<Output = Self>
     + Shl<usize, Output = Self>
@@ -53,6 +52,7 @@ macro_rules! num_types {
             + Debug
             + Display
             + Copy
+            + Default
             $(+ TryFrom<$snum> + TryInto<$snum>)+
             $(+ TryFrom<$unum> + TryInto<$unum>)+
         {

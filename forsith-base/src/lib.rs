@@ -12,8 +12,6 @@ pub mod bitvec;
 
 pub mod buffer;
 
-pub mod bitflags;
-
 pub mod string;
 
 #[macro_export]
