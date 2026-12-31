@@ -4,7 +4,7 @@ use forsith_base::{
         Ident, TokenStream,
         items::{
             ItemDefinition,
-            enum_definition::EnumDefinition,
+            enum_definition::{EnumDefinition, EnumVariantFields},
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
         },
@@ -20,6 +20,66 @@ pub use ssfd::*;
 
 mod fmt;
 pub use fmt::*;
+
+pub fn derive_variant_try_unwrap(input: TokenStream) -> TokenStream {
+    let DeriveInput::Enum(enum_def) = parse_derive_input(input) else {
+        panic!("VariantTryUnwrap can only be derived for enums");
+    };
+
+    let try_unwrap_functions = enum_def.variants.iter().map(|variant| {
+        let func_name = Ident::new(&format!("try_unwrap_{}", change_casing(&variant.ident.to_string(), Casing::Snake)));
+
+        let ty = match &variant.fields {
+            EnumVariantFields::Tuple(fields) if fields.len() == 1 => fields[0].ty.clone(),
+            EnumVariantFields::Tuple(fields) => quote!(((@ fields.iter().map(|field| &field.ty).fold(TokenStream::new(), |tt, ty| quote!((@ tt)(@ ty), ))))),
+            EnumVariantFields::Unit => quote!(()),
+            EnumVariantFields::Struct(_) => panic!("VariantTryUnwrap can only be derived for tuple variants"),
+        };
+
+        let usage_pattern = match &variant.fields {
+            EnumVariantFields::Tuple(fields) if fields.len() == 1 => quote!(_0),
+            EnumVariantFields::Tuple(_) => variant.unpack_pattern(),
+            EnumVariantFields::Unit => quote!(()),
+            EnumVariantFields::Struct(_) => unreachable!(),
+        };
+
+        quote!(
+            #[doc = concat!("Tries to unwrap the enum if it is the variant `", stringify!(( @ &variant.ident )), "`.")]
+            #[inline]
+            pub fn (@ func_name)(self) -> core::result::Result<(@ &ty), Self> {
+                match self {
+                    Self::(@ &variant.ident)(@ variant.unpack_pattern()) => Ok((@ usage_pattern)),
+                    _ => Err(self),
+                }
+            }
+        )
+    }).collect();
+
+    impl_item(&enum_def, None, try_unwrap_functions)
+}
+
+pub fn derive_variant_unwrap(input: TokenStream) -> TokenStream {
+    let DeriveInput::Enum(enum_def) = parse_derive_input(input) else {
+        panic!("VariantUnwrap can only be derived for enums");
+    };
+
+    let unwrap_functions = enum_def.variants.iter().map(|variant| {
+        let func_name = Ident::new(&format!("unwrap_{}", change_casing(&variant.ident.to_string(), Casing::Snake)));
+
+        quote!(
+            #[doc = concat!("Unwraps the enum if it is the variant `", stringify!(( @ &variant.ident )), "`.")]
+            #[inline]
+            pub fn (@ func_name)(self) -> (@ &variant.fields.get_unnamed(0).unwrap().ty) {
+                match self {
+                    Self::(@ &variant.ident)(value) => value,
+                    _ => panic!(concat!("Expected variant `", stringify!(( @ &variant.ident )), "`")),
+                }
+            }
+        )
+    }).collect();
+
+    impl_item(&enum_def, None, unwrap_functions)
+}
 
 pub fn derive_is_variant(input: TokenStream) -> TokenStream {
     let DeriveInput::Enum(enum_def) = parse_derive_input(input) else {

@@ -25,6 +25,8 @@ macro_rules! derive_macros {
 use derive_more::*;
 derive_macros! {
     IsVariant => derive_is_variant,
+    UnwrapVariant => derive_variant_unwrap,
+    TryUnwrapVariant => derive_variant_try_unwrap,
     Deref #[deref] => derive_deref,
     DerefMut #[deref_mut] => derive_deref_mut,
     Index #[index] => derive_index,
