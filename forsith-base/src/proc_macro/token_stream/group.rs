@@ -87,8 +87,11 @@ impl Group {
 
 #[derive(Clone, Debug, PartialEq, Eq, Copy)]
 pub enum Delimiter {
+    /// ()
     Parenthesis,
+    /// {}
     Brace,
+    /// []
     Bracket,
     None,
 }

@@ -1,4 +1,5 @@
 use crate::alloc::{string::ToString, vec::Vec};
+use crate::proc_macro::items::AttributeMeta;
 use crate::proc_macro::items::enum_definition::EnumDefinition;
 use crate::proc_macro::items::struct_definition::{StructDefinition, StructFields};
 use crate::proc_macro::{
@@ -26,7 +27,7 @@ impl Attribute {
         let mut att_ts = stream
             .next()
             .expect("Expected attribute after `#`")
-            .group()
+            .delimited_group(Delimiter::Bracket)
             .expect("Expected group after `#`")
             .take_stream()
             .into_iter();
@@ -37,12 +38,16 @@ impl Attribute {
             .ident()
             .expect("Expected identifier as attribute name");
 
-        let args = att_ts.next().map(|tt| {
-            tt.delimited_group(Delimiter::Parenthesis)
-                .expect("Expected (...) after attribute name")
-        });
+        let meta = match att_ts.next() {
+            None => AttributeMeta::None,
+            Some(TokenTree::Group(group)) => AttributeMeta::List(group),
+            Some(TokenTree::Punct(p)) if p.char() == PunctChar::Equal => {
+                AttributeMeta::Value(att_ts.collect())
+            }
+            Some(tt) => panic!("Unexpected token after attribute name: {tt:?}"),
+        };
 
-        Self { name, args }
+        Self { name, meta }
     }
 }
 

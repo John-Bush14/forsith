@@ -3,7 +3,7 @@ use forsith_base::{
     proc_macro::{
         Ident, TokenStream,
         items::{
-            ItemDefinition,
+            AttributeMeta, ItemDefinition,
             enum_definition::EnumDefinition,
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
@@ -68,10 +68,10 @@ fn derive_fmt_body_enum(enum_def: &EnumDefinition, attribute: &Ident) -> TokenSt
         .map_or_else(
             || quote!("{_variant}"),
             |attr| {
-                attr.args
-                    .clone()
+                attr.meta
+                    .args_or_value()
                     .expect("fmt attribute must have arguments")
-                    .take_stream()
+                    .clone()
             },
         );
 
@@ -88,10 +88,10 @@ fn derive_fmt_body_enum(enum_def: &EnumDefinition, attribute: &Ident) -> TokenSt
                 .map_or_else(
                     || todo!(),
                     |attr| {
-                        attr.args
-                            .as_ref()
+                        attr.meta
+                            .args_or_value()
                             .expect("fmt attribute must have arguments")
-                            .stream()
+                            .clone()
                     },
                 );
 

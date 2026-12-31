@@ -57,7 +57,25 @@ pub enum ItemType {
 #[derive(Debug, Clone)]
 pub struct Attribute {
     pub name: Ident,
-    pub args: Option<Group>,
+    pub meta: AttributeMeta,
+}
+
+#[derive(Debug, Clone)]
+pub enum AttributeMeta {
+    List(Group),
+    Value(TokenStream),
+    None,
+}
+
+impl AttributeMeta {
+    #[must_use]
+    pub const fn args_or_value(&self) -> Option<&TokenStream> {
+        match self {
+            Self::List(group) => Some(group.stream()),
+            Self::Value(value) => Some(value),
+            Self::None => None,
+        }
+    }
 }
 
 pub trait ItemDefinition {

@@ -1,13 +1,9 @@
 use crate::{
     proc_macro::{
-        Ident, TokenStream,
-        items::{
-            Attribute, FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition,
-            Visibility, generics_definition::GenericsDefinition,
-        },
-        quote::ToTokens,
-    },
-    quote,
+        Ident, TokenStream, items::{
+            Attribute, AttributeMeta, FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition, Visibility, generics_definition::GenericsDefinition,
+        }, quote::ToTokens,
+    }, quote,
 };
 
 impl ToTokens for &Visibility {
@@ -180,9 +176,17 @@ impl FunctionDefinition {
 
 impl ToTokens for &Attribute {
     fn to_tokens(self, ts: &mut TokenStream) {
-        ts.extend(self.args.as_ref().map_or_else(
-            || quote! { #[(@ &self.name)] },
-            |args| quote! { #[(@ &self.name)(@ args)] },
-        ));
+        ts.extend(quote! (#[@ self.name]));
+        self.meta.to_tokens(ts);
+    }
+}
+
+impl ToTokens for &AttributeMeta {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        match self {
+            AttributeMeta::List(group) => group.to_tokens(ts),
+            AttributeMeta::Value(value) => value.to_tokens(ts),
+            AttributeMeta::None => (),
+        }
     }
 }

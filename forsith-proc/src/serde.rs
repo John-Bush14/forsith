@@ -4,7 +4,8 @@ use forsith_base::{
     proc_macro::{
         Delimiter, Group, Ident, Literal, TokenStream, TokenTree,
         items::{
-            Attribute, FunctionDefinition, FunctionParam, ItemDefinition, Visibility,
+            Attribute, AttributeMeta, FunctionDefinition, FunctionParam, ItemDefinition,
+            Visibility,
             enum_definition::{
                 EnumDefinition, EnumVariant, EnumVariantFields, EnumVariantUnnamedField,
             },
@@ -196,11 +197,9 @@ fn derive_serialize_struct(def: &StructDefinition) -> TokenStream {
     for field in def.fields.iter() {
         if field.attributes.iter().any(|attr| {
             attr.name.to_string() == "serde"
-                && attr.args.as_ref().is_some_and(|args| {
-                    args.stream().first().is_some_and(
-                        |tt| matches!(tt, TokenTree::Literal(Literal::Str(s)) if s == "skip"),
-                    )
-                })
+                && matches!(attr.meta, AttributeMeta::List(ref group) if group.stream().first().is_some_and(
+                    |tt| matches!(tt, TokenTree::Literal(Literal::Str(s)) if s == "skip"),
+                ))
         }) {
             continue;
         }
@@ -260,7 +259,7 @@ fn enum_variant_to_serialize_struct(
         visibility: Visibility::Private,
         attributes: vec![Attribute {
             name: Ident::new("serde"),
-            args: Some(Group::new(
+            meta: AttributeMeta::List(Group::new(
                 Delimiter::Parenthesis,
                 quote!((@ Literal::Str("skip".to_string()))),
             )),

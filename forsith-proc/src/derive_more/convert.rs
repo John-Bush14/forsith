@@ -1,14 +1,9 @@
 use forsith_base::{
     proc_macro::{
-        Ident, Literal, TokenStream, TokenTree,
-        items::{
-            ItemDefinition,
-            enum_definition::{EnumDefinition, EnumVariant},
-            generating::impl_item,
-            parsing::{DeriveInput, parse_derive_input},
+        Ident, Literal, TokenStream, TokenTree, items::{
+            AttributeMeta, ItemDefinition, enum_definition::{EnumDefinition, EnumVariant}, generating::impl_item, parsing::{DeriveInput, parse_derive_input},
         },
-    },
-    quote,
+    }, quote,
 };
 
 pub fn enum_integer_discriminant_variants(enum_def: &EnumDefinition) -> Vec<&EnumVariant> {
@@ -40,10 +35,9 @@ pub fn item_repr(item: &impl ItemDefinition) -> Ident {
         .map_or_else(
             || Ident::new("usize"),
             |attr| {
-                let args = attr
-                    .args
-                    .as_ref()
-                    .expect("repr attribute must have arguments");
+                let AttributeMeta::List(ref args) = attr.meta else {
+                    panic!("repr attribute must have arguments");
+                };
 
                 match args.first() {
                     Some(tt) if tt.is_ident("C") => {
