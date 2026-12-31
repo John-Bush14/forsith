@@ -7,6 +7,30 @@ use crate::{
     collections::{Map, hashmap::HashMap},
 };
 
+pub use forsith_proc::paste;
+#[macro_export]
+macro_rules! intern_table {
+    ($name:ident[$( $( $key:ident : )? $s:literal),+ $(,)?]) => {$crate::interner::paste! {
+        struct $name <'i> {
+            $(
+                [< r # $s >]: $crate::interner::InternedString<'i>,
+                $( $key: $crate::interner::InternedString<'i>, )?
+            )*
+        }
+
+        impl<'i> $name <'i> {
+            fn new(int: &mut $crate::interner::StringInterner<'i>) -> Self {
+                Self {
+                    $(
+                        [< r # $s >]: int.interned($s),
+                        $( $key: int.interned($s), )?
+                    )*
+                }
+            }
+        }
+    }};
+}
+
 #[derive(Deref, DerefMut, Debug, Clone, Copy)]
 pub struct InternedString<'i>(&'i str);
 
