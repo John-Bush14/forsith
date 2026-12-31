@@ -54,6 +54,16 @@ impl<'arena> StringInterner<'arena> {
         }
     }
 
+    pub fn interned_multiple<'a, const N: usize>(&'a mut self, strs: [&'a str; N]) -> [InternedString<'arena>; N] {
+        let mut interned = [InternedString(""); N];
+
+        for (i, s) in strs.into_iter().enumerate() {
+            interned[i] = self.interned(s);
+        }
+
+        interned
+    }
+
     fn intern<'a>(&'a mut self, s: &'a str) -> InternedString<'arena> {
         let str = self.arena.alloc_str(s);
 
