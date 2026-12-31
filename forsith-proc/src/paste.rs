@@ -1,5 +1,5 @@
 use forsith_base::proc_macro::{
-    Delimiter, Group, Ident, PunctChar, TokenStream,
+    Delimiter, Group, Ident, Literal, PunctChar, TokenStream,
     TokenTree::{self},
 };
 
@@ -28,14 +28,24 @@ pub fn expand_token_tree(tt: TokenTree) -> TokenTree {
     let len = stream.len();
     let stream = stream.take(len - 1);
 
-    let mut result = String::new();
-    for tt in stream {
-        let ident = tt.ident().expect("Expected identifier in paste macro");
-
-        result.push_str(&ident.to_string());
-    }
+    let result: String = stream.into_iter().map(tt_to_string).collect();
 
     TokenTree::Ident(Ident::new(&result))
+}
+
+fn tt_to_string(tt: TokenTree) -> String {
+    match tt {
+        TokenTree::Ident(ident) => ident.to_string(),
+        TokenTree::Punct(punct) => punct.to_string(),
+        TokenTree::Literal(literal) => match literal {
+            Literal::Str(s) => s,
+            _ => literal.to_string(),
+        },
+        TokenTree::Group(group) => match group.delimiter() {
+            Delimiter::None => group.take_stream().into_iter().map(tt_to_string).collect(),
+            _ => panic!("Cannot convert group with delimiter to string"),
+        },
+    }
 }
 
 pub fn paste(input: TokenStream) -> TokenStream {
