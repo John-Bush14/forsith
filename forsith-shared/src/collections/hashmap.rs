@@ -46,10 +46,7 @@ impl<K: Hash + PartialEq + Debug, V: Debug, H: BuildHasher> Debug for SwissTable
 
 impl<K: Hash + PartialEq, V, H: BuildHasher> Drop for SwissTable<K, V, H> {
     fn drop(&mut self) {
-        self.iter_key_mut_values_mut().for_each(|(k, v)| unsafe {
-            core::ptr::drop_in_place(k);
-            core::ptr::drop_in_place(v);
-        });
+        self.drop_items();
 
         unsafe {
             core::mem::take(&mut self.content).drop_with_align(core::mem::align_of::<(K, V)>());
@@ -177,6 +174,13 @@ impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
         table
     }
 
+    pub fn clear(&mut self) {
+        self.drop_items();
+
+        self.content.fill(Tag::EMPTY.byte());
+        self.set_growth_left(self.capacity());
+    }
+
     #[must_use]
     pub const fn growth_left(&self) -> usize {
         self.growth_left
@@ -234,10 +238,14 @@ impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
 impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
     const MAX_LOAD_FACTOR: u8 = 85;
 
+    const fn set_growth_left(&mut self, capacity: usize) {
+        self.growth_left = capacity * Self::MAX_LOAD_FACTOR as usize / 100;
+    }
+
     fn realloc_buffer(&mut self, new_capacity: usize) -> Buffer<u8> {
         let capacity = Self::choose_capacity(new_capacity);
         self.set_bitmask(capacity);
-        self.growth_left = capacity * Self::MAX_LOAD_FACTOR as usize / 100;
+        self.set_growth_left(capacity);
 
         core::mem::replace(&mut self.content, unsafe {
             Buffer::from_size_align(
@@ -246,6 +254,13 @@ impl<K: Hash + PartialEq, V, H: BuildHasher> SwissTable<K, V, H> {
                 Tag::EMPTY.byte(),
             )
         })
+    }
+
+    fn drop_items(&mut self) {
+        self.iter_key_mut_values_mut().for_each(|(k, v)| unsafe {
+            core::ptr::drop_in_place(k);
+            core::ptr::drop_in_place(v);
+        });
     }
 
     fn iter_key_mut_values_mut(&mut self) -> impl Iterator<Item = &mut (K, V)> {
@@ -651,6 +666,7 @@ mod tests {
         large_keys
         large_values
         with_capacity
+        clear_and_reuse
     );
 
     fn inserts_and_reads_u32_string_values<H: BuildHasher + Default>() {
@@ -740,6 +756,30 @@ mod tests {
 
         for i in 0..200 {
             assert_eq!(table.get(&i), Some(&(i * 10)));
+        }
+    }
+
+    fn clear_and_reuse<H: BuildHasher + Default>() {
+        let mut table = SwissTable::<u32, u32, H>::with_capacity(512);
+
+        for i in 0..400 {
+            table.insert(i, i * 10);
+        }
+
+        table.clear();
+
+        assert_eq!(table.capacity(), 512);
+
+        for i in 0..400 {
+            assert_eq!(table.get(&i), None);
+        }
+
+        for i in 0..400 {
+            table.insert(i, i * 20);
+        }
+
+        for i in 0..400 {
+            assert_eq!(table.get(&i), Some(&(i * 20)));
         }
     }
 
