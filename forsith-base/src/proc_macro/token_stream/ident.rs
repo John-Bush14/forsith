@@ -16,6 +16,10 @@ impl From<proc_macro::Ident> for Ident {
 #[cfg(feature = "in_proc_macro")]
 impl From<Ident> for proc_macro::Ident {
     fn from(i: Ident) -> Self {
+        if i.0.starts_with("r#") {
+            return Self::new_raw(&i.0[2..], proc_macro::Span::call_site());
+        }
+
         Self::new(&i.0, proc_macro::Span::call_site())
     }
 }
