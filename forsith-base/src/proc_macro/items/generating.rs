@@ -173,20 +173,3 @@ impl FunctionDefinition {
         }
     }
 }
-
-impl ToTokens for &Attribute {
-    fn to_tokens(self, ts: &mut TokenStream) {
-        ts.extend(quote! (#[@ self.name]));
-        self.meta.to_tokens(ts);
-    }
-}
-
-impl ToTokens for &AttributeMeta {
-    fn to_tokens(self, ts: &mut TokenStream) {
-        match self {
-            AttributeMeta::List(group) => group.to_tokens(ts),
-            AttributeMeta::Value(value) => value.to_tokens(ts),
-            AttributeMeta::None => (),
-        }
-    }
-}

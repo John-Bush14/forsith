@@ -12,6 +12,8 @@ pub mod enum_definition;
 
 pub mod type_alias_definition;
 
+pub mod attribute_definition;
+
 pub mod generics_definition;
 use generics_definition::GenericsDefinition;
 
@@ -65,17 +67,6 @@ pub enum AttributeMeta {
     List(Group),
     Value(TokenStream),
     None,
-}
-
-impl AttributeMeta {
-    #[must_use]
-    pub const fn args_or_value(&self) -> Option<&TokenStream> {
-        match self {
-            Self::List(group) => Some(group.stream()),
-            Self::Value(value) => Some(value),
-            Self::None => None,
-        }
-    }
 }
 
 pub trait ItemDefinition {

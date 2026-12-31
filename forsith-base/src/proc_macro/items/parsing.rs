@@ -8,49 +8,6 @@ use crate::proc_macro::{
 };
 use core::iter::{Peekable, once};
 
-impl Attribute {
-    pub fn parse_all(
-        stream: &mut Peekable<impl Iterator<Item = TokenTree>>,
-        attributes: &mut Vec<Self>,
-    ) {
-        while stream.peek().is_some_and(|tt| tt.is_punct(PunctChar::Hash)) {
-            attributes.push(Self::parse(stream));
-        }
-    }
-
-    pub fn parse(stream: &mut impl Iterator<Item = TokenTree>) -> Self {
-        assert!(
-            matches!(stream.next(), Some(TokenTree::Punct(punct)) if punct.char() == PunctChar::Hash),
-            "Tried to parse attribute, but first token was not `#`"
-        );
-
-        let mut att_ts = stream
-            .next()
-            .expect("Expected attribute after `#`")
-            .delimited_group(Delimiter::Bracket)
-            .expect("Expected group after `#`")
-            .take_stream()
-            .into_iter();
-
-        let name = att_ts
-            .next()
-            .expect("Expected attribute name after `#`")
-            .ident()
-            .expect("Expected identifier as attribute name");
-
-        let meta = match att_ts.next() {
-            None => AttributeMeta::None,
-            Some(TokenTree::Group(group)) => AttributeMeta::List(group),
-            Some(TokenTree::Punct(p)) if p.char() == PunctChar::Equal => {
-                AttributeMeta::Value(att_ts.collect())
-            }
-            Some(tt) => panic!("Unexpected token after attribute name: {tt:?}"),
-        };
-
-        Self { name, meta }
-    }
-}
-
 impl Visibility {
     pub fn parse(stream: &mut Peekable<impl Iterator<Item = TokenTree>>) -> Self {
         assert!(
