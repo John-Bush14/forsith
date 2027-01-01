@@ -1,11 +1,5 @@
 use crate::{
-    proc_macro::{
-        Ident, TokenStream,
-        items::{
-            Attribute, TypeAliasDefinition, Visibility, generics_definition::GenericsDefinition,
-        },
-        quote::ToTokens,
-    },
+    proc_macro::{TokenStream, items::TypeAliasDefinition, quote::ToTokens},
     quote,
 };
 

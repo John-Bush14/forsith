@@ -150,7 +150,10 @@ impl From<Literal> for proc_macro::Literal {
                     i.try_into()
                         .expect("Literal with suffix u32 must be valid u32"),
                 ),
-                IntegerSuffix::U64 => Self::u64_suffixed(i as u64),
+                IntegerSuffix::U64 => Self::u64_suffixed(
+                    i.try_into()
+                        .expect("Literal with suffix u64 must be valid u64"),
+                ),
                 IntegerSuffix::Usize => Self::usize_suffixed(
                     i.try_into()
                         .expect("Literal with suffix usize must be valid usize"),

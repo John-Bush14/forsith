@@ -1,29 +1,27 @@
 use std::{
     env,
-    fs::{self, File},
-    io::Write,
-    ops::Deref,
+    fs::{self},
     path::PathBuf,
 };
 
 use forsith_base::{
-    casing::{Casing, change_casing}, proc_macro::{
-        Literal, TokenStream, items::{
-            Attribute, Visibility, enum_definition::{EnumDefinition, EnumVariant, EnumVariantFields}, generating::impl_item, struct_definition::{StructDefinition, StructFields, UnnamedStructField},
-        }, quote::ToTokens,
-    }, quote,
+    casing::{Casing, change_casing},
+    proc_macro::{
+        Literal, TokenStream,
+        items::{
+            Attribute, Visibility,
+            enum_definition::{EnumDefinition, EnumVariant, EnumVariantFields},
+            struct_definition::{StructDefinition, StructFields, UnnamedStructField},
+        },
+        quote::ToTokens,
+    },
+    quote,
 };
 use forsith_decoding::xml::{XmlDocument, XmlNode, XmlTag};
 use forsith_shared::{
     intern_table,
-    interner::{InternedString, StringInterner},
-    proc_macro::{
-        Ident,
-        items::{
-            TypeAliasDefinition,
-            generics_definition::{GenericParam, GenericsDefinition},
-        },
-    },
+    interner::InternedString,
+    proc_macro::{Ident, items::TypeAliasDefinition},
 };
 
 const PROLOG: &str = r#"
@@ -180,7 +178,7 @@ impl<'a, 'i> HandleGenerator<'a, 'i> {
             return;
         };
 
-        let [Some(ty), Some(name)] = tag.find_child_tags(["type", "name"]) else {
+        let [Some(ty), Some(name)] = tag.find_child_tags(&["type", "name"]) else {
             panic!("Handle tag missing <type> or <name> child");
         };
 
@@ -201,9 +199,7 @@ impl<'a, 'i> HandleGenerator<'a, 'i> {
                 Attribute::simple_list("derive", quote!(Clone, Copy)),
             ],
             visibility: Visibility::Public,
-            fields: StructFields::Tuple(vec![
-                UnnamedStructField::new_private(quote!((@ ty ))),
-            ]),
+            fields: StructFields::Tuple(vec![UnnamedStructField::new_private(quote!((@ ty )))]),
         }
         .to_tokens(tt);
     }

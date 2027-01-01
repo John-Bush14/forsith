@@ -1,5 +1,4 @@
 use crate::alloc::{string::ToString, vec::Vec};
-use crate::proc_macro::items::AttributeMeta;
 use crate::proc_macro::items::enum_definition::EnumDefinition;
 use crate::proc_macro::items::struct_definition::{StructDefinition, StructFields};
 use crate::proc_macro::{

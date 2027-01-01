@@ -1,7 +1,8 @@
 use crate::xml::parser::XmlParser;
 use forsith_proc::{TryUnwrapVariant, UnwrapVariant};
 use forsith_shared::{
-    error::Result, interner::{InternedString, StringInterner},
+    error::Result,
+    interner::{InternedString, StringInterner},
 };
 
 mod creation;

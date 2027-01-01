@@ -1,6 +1,10 @@
 use forsith_proc::{Deref, DerefMut, IsVariant};
 use forsith_shared::{
-    bail, buffers::CursorString, errmsg, error::Result, interner::{InternedString, StringInterner},
+    bail,
+    buffers::CursorString,
+    errmsg,
+    error::Result,
+    interner::{InternedString, StringInterner},
 };
 use std::{io::BufRead, str::FromStr};
 
@@ -138,7 +142,10 @@ impl XmlParser<'_> {
         Ok(interner.interned(self.take(name_end)))
     }
 
-    pub fn content_item<'b, 'i>(&'b mut self, interner: &'b mut StringInterner<'i>) -> Result<ParsedContentItem<'i>> {
+    pub fn content_item<'b, 'i>(
+        &'b mut self,
+        interner: &'b mut StringInterner<'i>,
+    ) -> Result<ParsedContentItem<'i>> {
         if self.comment()?.is_some() || self.processing_instruction()?.is_some() {
             return Ok(ParsedContentItem::Misc);
         }

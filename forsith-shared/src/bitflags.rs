@@ -1,6 +1,6 @@
 use core::marker::PhantomData;
 
-use crate::int::{ArithmeticOperations, BitOperations, Int, UInt};
+use crate::int::{Int, UInt};
 
 #[repr(transparent)]
 #[derive(Debug, Clone, Default)]

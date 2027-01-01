@@ -3,7 +3,9 @@ use crate::xml::{
     tree::{XmlRootNode, XmlTagNode, XmlTree, XmlTreeNode},
 };
 use forsith_shared::{
-    bail, ensure, errmsg, error::{Result, ResultContext}, interner::{InternedString, StringInterner},
+    bail, ensure, errmsg,
+    error::{Result, ResultContext},
+    interner::{InternedString, StringInterner},
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -69,7 +71,11 @@ impl<'i> XmlTreeBuilder<'i> {
         Ok(builder)
     }
 
-    fn handle_chardata<'a>(&'a mut self, parser: &'a mut XmlParser, interner: &'a mut StringInterner<'i>) {
+    fn handle_chardata<'a>(
+        &'a mut self,
+        parser: &'a mut XmlParser,
+        interner: &'a mut StringInterner<'i>,
+    ) {
         parser.string_until_tag().map(|text| {
             let text_interned = interner.interned(text);
             self.subtree.push(XmlTreeNode::Text(text_interned));

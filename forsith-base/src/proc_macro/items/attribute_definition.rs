@@ -1,6 +1,13 @@
 use core::iter::Peekable;
 
-use crate::{proc_macro::{Delimiter, Ident, Literal, PunctChar, TokenStream, TokenTree, items::{Attribute, AttributeMeta}, quote::ToTokens}, quote};
+use crate::{
+    proc_macro::{
+        Delimiter, Ident, Literal, PunctChar, TokenStream, TokenTree,
+        items::{Attribute, AttributeMeta},
+        quote::ToTokens,
+    },
+    quote,
+};
 
 impl AttributeMeta {
     #[must_use]
@@ -55,10 +62,7 @@ impl Attribute {
     pub fn simple_list(name: &str, args: TokenStream) -> Self {
         Self {
             name: Ident::new(name),
-            meta: AttributeMeta::List(crate::proc_macro::Group::new(
-                Delimiter::Parenthesis,
-                args,
-            )),
+            meta: AttributeMeta::List(crate::proc_macro::Group::new(Delimiter::Parenthesis, args)),
         }
     }
 

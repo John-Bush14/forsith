@@ -1,9 +1,14 @@
 use forsith_base::{
     proc_macro::{
-        Ident, Literal, TokenStream, TokenTree, items::{
-            AttributeMeta, ItemDefinition, enum_definition::{EnumDefinition, EnumVariant}, generating::impl_item, parsing::{DeriveInput, parse_derive_input},
+        Ident, Literal, TokenStream, TokenTree,
+        items::{
+            AttributeMeta, ItemDefinition,
+            enum_definition::{EnumDefinition, EnumVariant},
+            generating::impl_item,
+            parsing::{DeriveInput, parse_derive_input},
         },
-    }, quote,
+    },
+    quote,
 };
 
 pub fn enum_integer_discriminant_variants(enum_def: &EnumDefinition) -> Vec<&EnumVariant> {

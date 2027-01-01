@@ -1,9 +1,13 @@
 use crate::{
     proc_macro::{
-        Ident, TokenStream, items::{
-            Attribute, AttributeMeta, FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition, Visibility, generics_definition::GenericsDefinition,
-        }, quote::ToTokens,
-    }, quote,
+        Ident, TokenStream,
+        items::{
+            FunctionDefinition, Indirection, ItemDefinition, TypeAliasDefinition, Visibility,
+            generics_definition::GenericsDefinition,
+        },
+        quote::ToTokens,
+    },
+    quote,
 };
 
 impl ToTokens for &Visibility {

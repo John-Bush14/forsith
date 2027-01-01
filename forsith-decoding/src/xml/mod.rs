@@ -11,7 +11,7 @@ mod parser;
 use parser::XmlParser;
 
 mod tree;
-pub use tree::{XmlNode, XmlTree, XmlTag};
+pub use tree::{XmlNode, XmlTag, XmlTree};
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ use forsith_base::{
     proc_macro::{
         Ident, TokenStream,
         items::{
-            AttributeMeta, ItemDefinition,
+            ItemDefinition,
             enum_definition::EnumDefinition,
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},

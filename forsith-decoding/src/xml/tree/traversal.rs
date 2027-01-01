@@ -20,14 +20,19 @@ pub struct XmlTag<'a, 'i> {
 }
 
 impl<'i> XmlTag<'_, 'i> {
+    #[must_use]
     pub const fn name(&self) -> InternedString<'i> {
         self.name
     }
 
+    #[must_use]
     pub fn text(&self) -> Option<InternedString<'i>> {
-        self.children().next().map(|t| t.try_unwrap_text().ok()).flatten()
+        self.children()
+            .next()
+            .and_then(|t| t.try_unwrap_text().ok())
     }
 
+    #[allow(clippy::missing_panics_doc)]
     pub fn attributes(&self) -> impl Iterator<Item = &AttributeNode<'i>> {
         self.attributes.iter().map(|a| match a {
             XmlTreeNode::Attribute(a) => a,
@@ -35,14 +40,22 @@ impl<'i> XmlTag<'_, 'i> {
         })
     }
 
-    pub fn attribute<'b>(&'b self, key: impl PartialEq<InternedString<'i>>) -> Option<InternedString<'i>> {
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn attribute<'b>(
+        &'b self,
+        key: impl PartialEq<InternedString<'i>>,
+    ) -> Option<InternedString<'i>> {
         self.attributes()
             .find(|a| key == a.key())
             .map(AttributeNode::val)
     }
 
     #[must_use]
-    pub fn find_attributes<'b, const N: usize>(&'b self, type_int: [impl PartialEq<InternedString<'i>>; N]) -> [Option<InternedString<'i>>; N] {
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn find_attributes<'b, const N: usize>(
+        &'b self,
+        type_int: [impl PartialEq<InternedString<'i>>; N],
+    ) -> [Option<InternedString<'i>>; N] {
         let mut result: [Option<InternedString<'i>>; N] = [const { None }; N];
         let mut found = 0;
 
@@ -167,7 +180,10 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
         }
     }
 
-    pub fn find_child_tags<const N: usize, T: PartialEq<InternedString<'i>>>(self, names: [T; N]) -> [Option<XmlTag<'a, 'i>>; N] {
+    pub fn find_child_tags<const N: usize, T: PartialEq<InternedString<'i>>>(
+        self,
+        names: &[T; N],
+    ) -> [Option<XmlTag<'a, 'i>>; N] {
         let mut result: [Option<XmlTag<'a, 'i>>; N] = [const { None }; N];
         let mut found = 0;
 
@@ -191,7 +207,7 @@ impl<'a, 'i> XmlSubTree<'a, 'i> {
     }
 
     pub fn find_child_tag(self, name: &str) -> Option<XmlTag<'a, 'i>> {
-        let [t] = self.find_child_tags([name]);
+        let [t] = self.find_child_tags(&[name]);
         t
     }
 
