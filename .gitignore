@@ -7,3 +7,4 @@ perf.data.old
 perf.data
 forsith-decoding/flamegraph.svg
 flamegraph.svg
+forsith-graphics/src/generated.rs
