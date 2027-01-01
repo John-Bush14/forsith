@@ -1,6 +1,8 @@
 #![allow(clippy::needless_return)]
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+pub mod generated;
+
 // use bindings::{vk_version, VkVersion};
 //
 //
