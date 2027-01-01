@@ -20,7 +20,7 @@ pub fn write_changed_casing(source: &str, dest: &mut String, casing: Casing) {
     let mut chars = source.chars().peekable();
 
     while let Some(c) = chars.peek()
-        && !c.is_alphabetic()
+        && !c.is_alphanumeric()
     {
         dest.push(*c);
         chars.next();
@@ -28,11 +28,17 @@ pub fn write_changed_casing(source: &str, dest: &mut String, casing: Casing) {
 
     let mut rchars = chars.clone().rev().peekable();
     while let Some(c) = rchars.peek()
-        && !c.is_alphabetic()
+        && !c.is_alphanumeric()
     {
         rchars.next();
     }
-    let mut casing_chars = chars.by_ref().take(rchars.count());
+    let upper_limit = rchars.count();
+
+    let uses_seperators = chars
+        .clone()
+        .take(upper_limit)
+        .any(|c| c == '_' || c == '-');
+    let mut casing_chars = chars.by_ref().take(upper_limit);
 
     match casing {
         Casing::Snake => {
@@ -90,13 +96,15 @@ pub fn write_changed_casing(source: &str, dest: &mut String, casing: Casing) {
 
             while let Some(c) = casing_chars.next() {
                 if c == '_' || c == '-' {
-                    if let Some(next_c) = casing_chars.next()
-                        && next_c.is_alphabetic()
-                    {
+                    if let Some(next_c) = casing_chars.next() {
                         dest.push(next_c.to_ascii_uppercase());
                     }
                 } else {
-                    dest.push(c);
+                    dest.push(if uses_seperators {
+                        c.to_ascii_lowercase()
+                    } else {
+                        c
+                    });
                 }
             }
         }
@@ -105,15 +113,23 @@ pub fn write_changed_casing(source: &str, dest: &mut String, casing: Casing) {
                 dest.push(c.to_ascii_uppercase());
             }
 
-            while let Some(c) = casing_chars.next() {
+            let mut uppercase = false;
+
+            for c in casing_chars {
                 if c == '_' || c == '-' {
-                    if let Some(next_c) = casing_chars.next()
-                        && next_c.is_alphabetic()
-                    {
-                        dest.push(next_c.to_ascii_uppercase());
-                    }
-                } else {
+                    uppercase = true;
+                } else if c.is_numeric() {
                     dest.push(c);
+                    uppercase = true;
+                } else {
+                    dest.push(if uppercase {
+                        uppercase = false;
+                        c.to_ascii_uppercase()
+                    } else if uses_seperators {
+                        c.to_ascii_lowercase()
+                    } else {
+                        c
+                    });
                 }
             }
         }
@@ -158,6 +174,9 @@ mod tests {
         test_casing("HelloWorld", "helloWorld", Casing::Dromedary);
         test_casing("hello_world", "helloWorld", Casing::Dromedary);
         test_casing("hello-world", "helloWorld", Casing::Dromedary);
+        test_casing("HELLO_WORLD", "helloWorld", Casing::Dromedary);
+        test_casing("HELLO-WORLD", "helloWorld", Casing::Dromedary);
+        test_casing("HELLO_69", "hello69", Casing::Dromedary);
     }
 
     #[test]
@@ -165,6 +184,9 @@ mod tests {
         test_casing("helloWorld", "HelloWorld", Casing::Pascal);
         test_casing("hello_world", "HelloWorld", Casing::Pascal);
         test_casing("hello-world", "HelloWorld", Casing::Pascal);
+        test_casing("HELLO_WORLD", "HelloWorld", Casing::Pascal);
+        test_casing("HELLO-WORLD", "HelloWorld", Casing::Pascal);
+        test_casing("HELLO_69", "Hello69", Casing::Pascal);
     }
 
     #[test]
