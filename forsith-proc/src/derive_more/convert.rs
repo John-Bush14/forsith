@@ -15,14 +15,14 @@ pub fn enum_integer_discriminant_variants(enum_def: &EnumDefinition) -> Vec<&Enu
                 return false;
             };
             match discriminant.as_slice() {
-                [TokenTree::Literal(lit)] => {
+                [TokenTree::Literal(lit)] | [TokenTree::Punct(_), TokenTree::Literal(lit)] => {
                     assert!(
                         matches!(lit, Literal::Integer(_, _)),
                         "Discriminant must be a number literal but is {lit:?}",
                     );
                     true
                 }
-                _ => panic!("Discriminant must be a number literal"),
+                _ => panic!("Discriminant must be a number literal but is {discriminant:?}"),
             }
         })
         .collect()
