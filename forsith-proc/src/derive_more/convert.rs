@@ -28,12 +28,12 @@ pub fn enum_integer_discriminant_variants(enum_def: &EnumDefinition) -> Vec<&Enu
         .collect()
 }
 
-pub fn item_repr(item: &impl ItemDefinition) -> Ident {
+pub fn enum_repr(item: &impl ItemDefinition) -> Ident {
     item.attributes()
         .iter()
         .find(|attr| attr.name == Ident::new("repr"))
         .map_or_else(
-            || Ident::new("usize"),
+            || Ident::new("isize"),
             |attr| {
                 let AttributeMeta::List(ref args) = attr.meta else {
                     panic!("repr attribute must have arguments");
@@ -99,7 +99,7 @@ pub fn derive_into_num(input: TokenStream) -> TokenStream {
     };
 
     assert_enum_unit_variants(&enum_def);
-    let repr = item_repr(&enum_def);
+    let repr = enum_repr(&enum_def);
     let variants = enum_integer_discriminant_variants(&enum_def);
     let match_arms = generate_into_discriminant_match_arms(&variants, false);
 
@@ -154,7 +154,7 @@ pub fn derive_try_into_num(input: TokenStream) -> TokenStream {
     };
 
     assert_enum_unit_variants(&enum_def);
-    let repr = item_repr(&enum_def);
+    let repr = enum_repr(&enum_def);
     let variants = enum_integer_discriminant_variants(&enum_def);
     let match_arms = generate_into_discriminant_match_arms(&variants, true);
 
@@ -178,7 +178,7 @@ pub fn derive_from_num(input: TokenStream) -> TokenStream {
     };
 
     assert_enum_unit_variants(&enum_def);
-    let repr = item_repr(&enum_def);
+    let repr = enum_repr(&enum_def);
     let variants = enum_integer_discriminant_variants(&enum_def);
     let match_arms = generate_from_discriminant_match_arms(&variants, false);
 
@@ -208,7 +208,7 @@ pub fn derive_try_from_num(input: TokenStream) -> TokenStream {
     };
 
     assert_enum_unit_variants(&enum_def);
-    let repr = item_repr(&enum_def);
+    let repr = enum_repr(&enum_def);
     let variants = enum_integer_discriminant_variants(&enum_def);
     let match_arms = generate_from_discriminant_match_arms(&variants, true);
 
