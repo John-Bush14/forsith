@@ -1,6 +1,11 @@
 use core::fmt::{self, Display, Write};
 
-fn transform_case<W: Write, F, G>(s: &str, mut w: W, mut write_word: F, mut boundrary: G) -> fmt::Result
+fn transform_case<W: Write, F, G>(
+    s: &str,
+    mut w: W,
+    mut write_word: F,
+    mut boundrary: G,
+) -> fmt::Result
 where
     F: FnMut(&mut W, &str) -> fmt::Result,
     G: FnMut(&mut W) -> fmt::Result,
@@ -56,71 +61,114 @@ fn write_capitalized<W: Write>(f: &mut W, word: &str) -> fmt::Result {
     Ok(())
 }
 
-pub struct AsSnakeCase<T: AsRef<str>>(pub T);
+macro_rules! casings {
+    ($($as:ident => $to:ident($to_fn:ident) {
+        $word:expr, $boundary:expr $(,$outer:stmt )?
+            => $test_fn:ident[$($in:literal = $out:literal),* $(,)?]
+    }),* $(,)?) => {$(
+        pub struct $as<T: AsRef<str>>(pub T);
 
-impl<T: AsRef<str>> Display for AsSnakeCase<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        transform_case(
-            self.0.as_ref(),
-            f,
-            write_lowercase,
-            |f| write!(f, "_"),
-        )
-    }
+        impl<T: AsRef<str>> Display for $as<T> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                $($outer)?
+
+                transform_case(self.0.as_ref(), f, $word, $boundary)
+            }
+        }
+
+        pub trait $to: ToOwned {
+            fn $to_fn(&self) -> Self::Owned;
+        }
+
+        impl $to for str {
+            fn $to_fn(&self) -> Self::Owned {
+                $as(self).to_string()
+            }
+        }
+
+        #[cfg(test)]
+        #[test]
+        fn $test_fn() {
+            $(
+                assert_eq!($in.$to_fn(), $out);
+            )*
+        }
+    )*}
 }
 
-pub trait ToSnakeCase: ToOwned {
-    fn to_snake_case(&self) -> Self::Owned;
-}
+casings! {
+    AsSnakeCase => ToSnakeCase(to_snake_case) {
+        write_lowercase, |f| write!(f, "_") => test_snake_case[
+            "HelloWorld" = "hello_world",
+            "helloWorld" = "hello_world",
+            "hello_world" = "hello_world",
+            "hello-world" = "hello_world",
+        ]
+    },
+    AsUpperSnakeCase => ToUpperSnakeCase(to_upper_snake_case) {
+        write_uppercase, |f| write!(f, "_") => test_upper_snake_case[
+            "HelloWorld" = "HELLO_WORLD",
+            "helloWorld" = "HELLO_WORLD",
+            "hello_world" = "HELLO_WORLD",
+            "hello-world" = "HELLO_WORLD",
+        ]
+    },
+    AsPascalCase => ToPascalCase(to_pascal_case) {
+        write_capitalized, |_| Ok(()) => test_pascal_case[
+            "HelloWorld" = "HelloWorld",
+            "helloWorld" = "HelloWorld",
+            "hello_world" = "HelloWorld",
+            "hello-world" = "HelloWorld",
+        ]
+    },
+    AsCamelCase => ToCamelCase(to_camel_case) {
+        |f, w| {
+            if first_word {
+                first_word = false; write_lowercase(f, w)
+            } else {
+                write_capitalized(f, w)
+            }
+        },
+        |_| Ok(()),
+        let mut first_word = true
 
-impl ToSnakeCase for str {
-    fn to_snake_case(&self) -> Self::Owned {
-        AsSnakeCase(self).to_string()
-    }
-}
-
-pub struct PascalCase<T: AsRef<str>>(pub T);
-
-impl<T: AsRef<str>> Display for PascalCase<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        transform_case(
-            self.0.as_ref(),
-            f,
-            write_capitalized,
-            |_| Ok(()),
-        )
-    }
-}
-
-pub trait ToPascalCase: ToOwned {
-    fn to_pascal_case(&self) -> Self::Owned;
-}
-
-impl ToPascalCase for str {
-    fn to_pascal_case(&self) -> Self::Owned {
-        PascalCase(self).to_string()
-    }
-}
-
-pub struct UpperSnakeCase<T: AsRef<str>>(pub T);
-
-impl<T: AsRef<str>> Display for UpperSnakeCase<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        transform_case(
-            self.0.as_ref(),
-            f,
-            write_uppercase,
-            |f| write!(f, "_"),
-        )
-    }
-}
-
-pub trait ToUpperSnakeCase: ToOwned {
-    fn to_upper_snake_case(&self) -> Self::Owned;
-}
-
-impl ToUpperSnakeCase for str {
-    fn to_upper_snake_case(&self) -> Self::Owned {
-        UpperSnakeCase(self).to_string()
-    }
+        => test_camel_case[
+            "HelloWorld" = "helloWorld",
+            "helloWorld" = "helloWorld",
+            "hello_world" = "helloWorld",
+            "hello-world" = "helloWorld",
+        ]
+    },
+    AsKebabCase => ToKebabCase(to_kebab_case) {
+        write_lowercase, |f| write!(f, "-") => test_kebab_case[
+            "HelloWorld" = "hello-world",
+            "helloWorld" = "hello-world",
+            "hello_world" = "hello-world",
+            "hello-world" = "hello-world",
+        ]
+    },
+    AsUpperKebabCase => ToUpperKebabCase(to_upper_kebab_case) {
+        write_uppercase, |f| write!(f, "-") => test_upper_kebab_case[
+            "HelloWorld" = "HELLO-WORLD",
+            "helloWorld" = "HELLO-WORLD",
+            "hello_world" = "HELLO-WORLD",
+            "hello-world" = "HELLO-WORLD",
+        ]
+    },
+    AsTrainCase => ToTrainCase(to_train_case) {
+        write_capitalized, |f| write!(f, "-") => test_train_case[
+            "HelloWorld" = "Hello-World",
+            "helloWorld" = "Hello-World",
+            "hello_world" = "Hello-World",
+            "hello-world" = "Hello-World",
+        ]
+    },
+    AsTitleCase => ToTitleCase(to_title_case) {
+        write_capitalized, |f| write!(f, " ") => test_title_case[
+            "HelloWorld" = "Hello World",
+            "helloWorld" = "Hello World",
+            "hello_world" = "Hello World",
+            "hello-world" = "Hello World",
+        ]
+    },
 }
