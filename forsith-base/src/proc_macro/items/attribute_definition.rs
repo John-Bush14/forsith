@@ -1,6 +1,6 @@
 use core::iter::Peekable;
 
-use crate::{proc_macro::{Delimiter, PunctChar, TokenStream, TokenTree, items::{Attribute, AttributeMeta}, quote::ToTokens}, quote};
+use crate::{proc_macro::{Delimiter, Ident, Literal, PunctChar, TokenStream, TokenTree, items::{Attribute, AttributeMeta}, quote::ToTokens}, quote};
 
 impl AttributeMeta {
     #[must_use]
@@ -31,6 +31,38 @@ impl ToTokens for &AttributeMeta {
 }
 
 impl Attribute {
+    #[must_use]
+    pub fn doc_comment(text: &str) -> Self {
+        Self::simple_value("doc", quote!((@ Literal::Str(text.to_string()))))
+    }
+
+    #[must_use]
+    pub fn simple_value(name: &str, value: TokenStream) -> Self {
+        Self {
+            name: Ident::new(name),
+            meta: AttributeMeta::Value(value),
+        }
+    }
+
+    #[must_use]
+    pub fn simple(name: &str) -> Self {
+        Self {
+            name: Ident::new(name),
+            meta: AttributeMeta::None,
+        }
+    }
+
+    #[must_use]
+    pub fn simple_list(name: &str, args: TokenStream) -> Self {
+        Self {
+            name: Ident::new(name),
+            meta: AttributeMeta::List(crate::proc_macro::Group::new(
+                Delimiter::Parenthesis,
+                args,
+            )),
+        }
+    }
+
     pub fn parse_all(
         stream: &mut Peekable<impl Iterator<Item = TokenTree>>,
         attributes: &mut Vec<Self>,
