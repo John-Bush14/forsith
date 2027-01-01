@@ -18,15 +18,15 @@ where
     }
 
     #[must_use]
-    pub fn get(&self, flag: &F) -> bool {
+    pub fn get(&self, flag: F) -> bool {
         self.0.get(flag.flag().into())
     }
 
-    pub fn set(&mut self, flag: &F) {
+    pub fn set(&mut self, flag: F) {
         self.0.set(flag.flag().into());
     }
 
-    pub fn unset(&mut self, flag: &F) {
+    pub fn unset(&mut self, flag: F) {
         self.0.unset(flag.flag().into());
     }
 
@@ -50,7 +50,7 @@ pub trait BitStorage: Default + Copy {
 pub trait BitFlag {
     type MinimumStorage: BitStorage;
 
-    fn flag(&self) -> Self::MinimumStorage;
+    fn flag(self) -> Self::MinimumStorage;
 }
 
 impl<I: UInt + Int> BitStorage for I {
@@ -81,7 +81,7 @@ mod tests {
     impl BitFlag for TestFlag {
         type MinimumStorage = u8;
 
-        fn flag(&self) -> <Self as BitFlag>::MinimumStorage {
+        fn flag(self) -> <Self as BitFlag>::MinimumStorage {
             match self {
                 Self::A => 1,
                 Self::B => 2,
@@ -94,29 +94,29 @@ mod tests {
     fn bitflags_set_unset_get() {
         let mut flags = Bitflags::<u32, TestFlag>::empty();
 
-        flags.set(&TestFlag::A);
-        flags.set(&TestFlag::B);
+        flags.set(TestFlag::A);
+        flags.set(TestFlag::B);
 
-        assert!(flags.get(&TestFlag::A));
-        assert!(flags.get(&TestFlag::B));
-        assert!(flags.get(&TestFlag::C));
+        assert!(flags.get(TestFlag::A));
+        assert!(flags.get(TestFlag::B));
+        assert!(flags.get(TestFlag::C));
 
-        flags.unset(&TestFlag::A);
+        flags.unset(TestFlag::A);
 
-        assert!(!flags.get(&TestFlag::A));
-        assert!(flags.get(&TestFlag::B));
-        assert!(!flags.get(&TestFlag::C));
+        assert!(!flags.get(TestFlag::A));
+        assert!(flags.get(TestFlag::B));
+        assert!(!flags.get(TestFlag::C));
 
-        flags.unset(&TestFlag::B);
+        flags.unset(TestFlag::B);
 
-        assert!(!flags.get(&TestFlag::A));
-        assert!(!flags.get(&TestFlag::B));
-        assert!(!flags.get(&TestFlag::C));
+        assert!(!flags.get(TestFlag::A));
+        assert!(!flags.get(TestFlag::B));
+        assert!(!flags.get(TestFlag::C));
 
-        flags.set(&TestFlag::C);
+        flags.set(TestFlag::C);
 
-        assert!(flags.get(&TestFlag::A));
-        assert!(flags.get(&TestFlag::B));
-        assert!(flags.get(&TestFlag::C));
+        assert!(flags.get(TestFlag::A));
+        assert!(flags.get(TestFlag::B));
+        assert!(flags.get(TestFlag::C));
     }
 }
