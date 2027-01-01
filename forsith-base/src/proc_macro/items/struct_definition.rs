@@ -294,8 +294,12 @@ impl StructDefinition {
 }
 
 impl ToTokens for &StructDefinition {
-    fn to_tokens(self, tokens: &mut TokenStream) {
-        tokens.extend(quote! {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        for attr in &self.attributes {
+            attr.to_tokens(ts);
+        }
+
+        ts.extend(quote! {
             (@ &self.visibility) struct (@ &self.name) (@ self.generics.param_definition()) (@ &self.fields)
         });
     }

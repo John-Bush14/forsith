@@ -7,18 +7,11 @@ use std::{
 };
 
 use forsith_base::{
-    casing::{Casing, change_casing},
-    proc_macro::{
-        Literal, TokenStream,
-        items::{
-            Attribute,
-            enum_definition::{EnumDefinition, EnumVariant, EnumVariantFields},
-            generating::impl_item,
-            struct_definition::{StructDefinition, StructFields, UnnamedStructField},
-        },
-        quote::ToTokens,
-    },
-    quote,
+    casing::{Casing, change_casing}, proc_macro::{
+        Literal, TokenStream, items::{
+            Attribute, Visibility, enum_definition::{EnumDefinition, EnumVariant, EnumVariantFields}, generating::impl_item, struct_definition::{StructDefinition, StructFields, UnnamedStructField},
+        }, quote::ToTokens,
+    }, quote,
 };
 use forsith_decoding::xml::{XmlDocument, XmlNode, XmlTag};
 use forsith_shared::{
@@ -162,7 +155,7 @@ fn generate_if_alias(tag: &XmlTag, tt: &mut TokenStream) -> bool {
             name: Ident::new(*tag.attribute("name").expect("Missing name attribute")),
             generics: Default::default(),
             attributes: vec![],
-            visibility: Default::default(),
+            visibility: Visibility::Public,
             ty: quote!((@ Ident::new(*alias) )),
         }
         .to_tokens(tt);
@@ -203,8 +196,11 @@ impl<'a, 'i> HandleGenerator<'a, 'i> {
         StructDefinition {
             name: Ident::new(*name.text().expect("Handle <name> child is not text")),
             generics: Default::default(),
-            attributes: vec![],
-            visibility: Default::default(),
+            attributes: vec![
+                Attribute::simple_list("repr", quote!(transparent)),
+                Attribute::simple_list("derive", quote!(Clone, Copy)),
+            ],
+            visibility: Visibility::Public,
             fields: StructFields::Tuple(vec![
                 UnnamedStructField::new_private(quote!((@ ty ))),
             ]),
@@ -249,7 +245,7 @@ impl<'a, 'i> EnumGenerator<'a, 'i> {
                 Attribute::simple_list("derive", quote!(forsith_proc::IntoNum)),
                 Attribute::simple_list("derive", quote!(Clone, Copy)),
             ],
-            visibility: Default::default(),
+            visibility: Visibility::Public,
             variants: vec![],
         };
 
@@ -267,7 +263,7 @@ impl<'a, 'i> EnumGenerator<'a, 'i> {
                     }
                 }
 
-                type (@ Ident::from(name.to_string().replace("FlagBits", "Flags"))) = forsith_shared::bitflags::Bitflags<(@ &enum_def.name), u32>;
+                pub type (@ Ident::from(name.to_string().replace("FlagBits", "Flags"))) = forsith_shared::bitflags::Bitflags<(@ &enum_def.name), u32>;
             }]);
         } else {
             enum_def.attributes.push(Attribute::simple_list(
