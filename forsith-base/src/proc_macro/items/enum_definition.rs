@@ -8,6 +8,7 @@ use crate::{
             generics_definition::WhereClause,
             parsing::{parse_attributed_fields_generic, parse_type_until},
         },
+        quote::ToTokens,
     },
     quote,
 };
@@ -265,5 +266,86 @@ impl EnumDefinition {
         }
 
         variants
+    }
+}
+
+impl ToTokens for &EnumDefinition {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        for attribute in &self.attributes {
+            attribute.to_tokens(ts);
+        }
+
+        ts.extend([quote! {
+            (@ &self.visibility) enum (@ &self.name) (@ self.generics.param_definition() ) (@ self.generics.where_clause_definition())
+        }]);
+
+        let mut group = TokenStream::new();
+        for variant in &self.variants {
+            variant.to_tokens(&mut group);
+            group.extend([quote!(, )]);
+        }
+        Group::new(Delimiter::Brace, group).to_tokens(ts);
+    }
+}
+
+impl ToTokens for &EnumVariant {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        for attribute in &self.attributes {
+            attribute.to_tokens(ts);
+        }
+
+        ts.extend([quote! {
+            (@ &self.ident) (@ &self.fields )
+        }]);
+
+        if let Some(discriminant) = &self.discriminant {
+            ts.extend([quote! {
+                = (@ discriminant)
+            }]);
+        }
+    }
+}
+
+impl ToTokens for &EnumVariantFields {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        match self {
+            EnumVariantFields::Unit => {}
+            EnumVariantFields::Tuple(fields) => {
+                let mut group = TokenStream::new();
+                for field in fields {
+                    field.to_tokens(&mut group);
+                }
+                Group::new(Delimiter::Parenthesis, group).to_tokens(ts);
+            }
+            EnumVariantFields::Struct(fields) => {
+                let mut group = TokenStream::new();
+                for field in fields {
+                    field.to_tokens(&mut group);
+                }
+                Group::new(Delimiter::Parenthesis, group).to_tokens(ts);
+            }
+        }
+    }
+}
+
+impl ToTokens for &EnumVariantNamedField {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        for attribute in &self.field.attributes {
+            attribute.to_tokens(ts);
+        }
+
+        ts.extend([quote! {
+            (@ &self.name) : (@ &self.field.ty)
+        }]);
+    }
+}
+
+impl ToTokens for &EnumVariantUnnamedField {
+    fn to_tokens(self, ts: &mut TokenStream) {
+        for attribute in &self.attributes {
+            attribute.to_tokens(ts);
+        }
+
+        (&self.ty).to_tokens(ts);
     }
 }
