@@ -1,6 +1,5 @@
 use forsith_base::{
-    casing::{Casing, change_casing},
-    proc_macro::{
+    casing::ToSnakeCase, proc_macro::{
         Ident, TokenStream,
         items::{
             ItemDefinition,
@@ -8,8 +7,7 @@ use forsith_base::{
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
         },
-    },
-    quote,
+    }, quote,
 };
 
 macro_rules! fmt_traits {
@@ -47,7 +45,7 @@ fn derive_fmt_trait_item<I: ItemDefinition>(
     r#trait: Ident,
     body: fn(&I, &Ident) -> TokenStream,
 ) -> TokenStream {
-    let attribute = Ident::from(change_casing(&r#trait, Casing::Snake));
+    let attribute = Ident::from(r#trait.to_snake_case());
 
     impl_item(
         def,

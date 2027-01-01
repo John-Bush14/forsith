@@ -31,6 +31,7 @@ pub trait Read {
     fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize> {
         if let Some(remaining) = self.remaining() {
             buf.reserve(remaining);
+
             return self
                 .read_exact(unsafe { &mut buf.spare_capacity_mut().assume_init_mut()[..remaining] })
                 .map(|()| remaining);
@@ -41,6 +42,7 @@ pub trait Read {
             if buf.capacity() - buf.len() < 100 {
                 buf.reserve(1024);
             }
+
             match self.read(unsafe { buf.spare_capacity_mut().assume_init_mut() }) {
                 Ok(0) => return Ok(total_read),
                 Ok(n) => {

@@ -1,6 +1,5 @@
 use forsith_base::{
-    casing::{Casing, change_casing},
-    proc_macro::{
+    casing::AsSnakeCase, proc_macro::{
         Ident, TokenStream,
         items::{
             ItemDefinition,
@@ -8,8 +7,7 @@ use forsith_base::{
             generating::impl_item,
             parsing::{DeriveInput, parse_derive_input},
         },
-    },
-    quote,
+    }, quote,
 };
 
 mod convert;
@@ -27,7 +25,7 @@ pub fn derive_variant_try_unwrap(input: TokenStream) -> TokenStream {
     };
 
     let try_unwrap_functions = enum_def.variants.iter().map(|variant| {
-        let func_name = Ident::new(&format!("try_unwrap_{}", change_casing(&variant.ident.to_string(), Casing::Snake)));
+        let func_name = Ident::new(&format!("try_unwrap_{}", AsSnakeCase(&*variant.ident)));
 
         let ty = match &variant.fields {
             EnumVariantFields::Tuple(fields) if fields.len() == 1 => fields[0].ty.clone(),
@@ -64,7 +62,7 @@ pub fn derive_variant_unwrap(input: TokenStream) -> TokenStream {
     };
 
     let unwrap_functions = enum_def.variants.iter().map(|variant| {
-        let func_name = Ident::new(&format!("unwrap_{}", change_casing(&variant.ident.to_string(), Casing::Snake)));
+        let func_name = Ident::new(&format!("unwrap_{}", AsSnakeCase(&*variant.ident)));
 
         quote!(
             #[doc = concat!("Unwraps the enum if it is the variant `", stringify!(( @ &variant.ident )), "`.")]
@@ -87,7 +85,7 @@ pub fn derive_is_variant(input: TokenStream) -> TokenStream {
     };
 
     let is_variant_functions = enum_def.variants.iter().map(|variant| {
-        let func_name = Ident::new(&format!("is_{}", change_casing(&variant.ident.to_string(), Casing::Snake)));
+        let func_name = Ident::new(&format!("is_{}", AsSnakeCase(&*variant.ident)));
 
         quote!(
             #[doc = concat!("Returns `true` if the enum is the variant `", stringify!(#variant_ident), "`.")]

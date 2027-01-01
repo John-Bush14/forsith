@@ -5,7 +5,7 @@ use std::{
 };
 
 use forsith_base::{
-    casing::{Casing, change_casing},
+    casing::ToPascalCase,
     proc_macro::{
         Literal, TokenStream,
         items::{
@@ -289,12 +289,10 @@ impl<'a, 'i> EnumGenerator<'a, 'i> {
                 continue;
             }
 
-            let name = change_casing(
-                *variant
-                    .attribute(self.int.name)
-                    .expect("<enum> child tag missing name attribute"),
-                Casing::Pascal,
-            );
+            let name = variant
+                .attribute(self.int.name)
+                .expect("<enum> child tag missing name attribute")
+                .to_pascal_case();
 
             let discriminant = if ty == self.int.bitmask
                 && let Some(bitpos) = variant.attribute("bitpos")

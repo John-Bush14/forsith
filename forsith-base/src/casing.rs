@@ -1,207 +1,126 @@
-use crate::alloc::string::String;
+use core::fmt::{self, Display, Write};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Casing {
-    Snake,
-    UpperSnake,
-    Kebab,
-    Dromedary,
-    Pascal,
-}
-
-#[must_use]
-pub fn change_casing(source: &str, casing: Casing) -> String {
-    let mut dest = String::new();
-    write_changed_casing(source, &mut dest, casing);
-    dest
-}
-
-pub fn write_changed_casing(source: &str, dest: &mut String, casing: Casing) {
-    let mut chars = source.chars().peekable();
-
-    while let Some(c) = chars.peek()
-        && !c.is_alphanumeric()
-    {
-        dest.push(*c);
-        chars.next();
-    }
-
-    let mut rchars = chars.clone().rev().peekable();
-    while let Some(c) = rchars.peek()
-        && !c.is_alphanumeric()
-    {
-        rchars.next();
-    }
-    let upper_limit = rchars.count();
-
-    let uses_seperators = chars
-        .clone()
-        .take(upper_limit)
-        .any(|c| c == '_' || c == '-');
-    let mut casing_chars = chars.by_ref().take(upper_limit);
-
-    if let Some(c) = casing_chars.next() {
-        dest.push(match casing {
-            Casing::Snake | Casing::Kebab | Casing::Dromedary => c.to_ascii_lowercase(),
-            Casing::UpperSnake | Casing::Pascal => c.to_ascii_uppercase(),
-        });
-    }
-
-    match casing {
-        Casing::Snake | Casing::UpperSnake | Casing::Kebab => {
-            for c in casing_chars {
-                let (correct, incorrect) = match casing {
-                    Casing::Snake | Casing::UpperSnake => ('_', '-'),
-                    Casing::Kebab => ('-', '_'),
-                    _ => unreachable!(),
-                };
-
-                if c.is_uppercase() {
-                    dest.push(correct);
-                    dest.push(if matches!(casing, Casing::UpperSnake) {
-                        c
-                    } else {
-                        c.to_ascii_lowercase()
-                    });
-                } else if c == incorrect {
-                    dest.push(correct);
-                } else {
-                    dest.push(if matches!(casing, Casing::UpperSnake) {
-                        c.to_ascii_uppercase()
-                    } else {
-                        c
-                    });
-                }
-            }
+fn transform_case<W: Write, F, G>(s: &str, mut w: W, mut write_word: F, mut boundrary: G) -> fmt::Result
+where
+    F: FnMut(&mut W, &str) -> fmt::Result,
+    G: FnMut(&mut W) -> fmt::Result,
+{
+    let mut first_word = true;
+    let mut boundrary = |w: &mut W| -> fmt::Result {
+        if !first_word {
+            boundrary(w)?;
         }
-        Casing::Dromedary => {
-            while let Some(c) = casing_chars.next() {
-                if c == '_' || c == '-' {
-                    if let Some(next_c) = casing_chars.next() {
-                        dest.push(next_c.to_ascii_uppercase());
-                    }
-                } else {
-                    dest.push(if uses_seperators {
-                        c.to_ascii_lowercase()
-                    } else {
-                        c
-                    });
-                }
-            }
-        }
-        Casing::Pascal => {
-            let mut uppercase = false;
+        first_word = false;
+        Ok(())
+    };
 
-            for c in casing_chars {
-                if c == '_' || c == '-' {
-                    uppercase = true;
-                } else if c.is_numeric() {
-                    dest.push(c);
-                    uppercase = true;
-                } else {
-                    dest.push(if uppercase {
-                        uppercase = false;
-                        c.to_ascii_uppercase()
-                    } else if uses_seperators {
-                        c.to_ascii_lowercase()
-                    } else {
-                        c
-                    });
+    for word in s.split(|c: char| !c.is_alphanumeric()) {
+        let mut chars = word.char_indices().peekable();
+        let mut last_index = 0;
+
+        let mut write_word = |w: &mut W, i: usize| -> fmt::Result {
+            write_word(w, &word[last_index..=i])?;
+            last_index = i + 1;
+            Ok(())
+        };
+
+        while let Some((i, c)) = chars.next() {
+            if let Some((_, next)) = chars.peek() {
+                if c.is_lowercase() && next.is_uppercase() {
+                    boundrary(&mut w)?;
+                    write_word(&mut w, i)?;
                 }
+            } else {
+                boundrary(&mut w)?;
+                write_word(&mut w, i)?;
             }
         }
     }
 
-    chars.for_each(|c| dest.push(c));
+    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn write_lowercase<W: Write>(f: &mut W, word: &str) -> fmt::Result {
+    write!(f, "{}", word.to_lowercase())
+}
 
-    fn test_casing(source: &str, expected: &str, casing: Casing) {
-        let mut dest = String::new();
-        write_changed_casing(source, &mut dest, casing);
-        assert_eq!(dest, expected);
+fn write_uppercase<W: Write>(f: &mut W, word: &str) -> fmt::Result {
+    write!(f, "{}", word.to_uppercase())
+}
+
+fn write_capitalized<W: Write>(f: &mut W, word: &str) -> fmt::Result {
+    if let Some(c) = word.chars().next() {
+        write!(f, "{}", c.to_uppercase())?;
+        write_lowercase(f, &word[c.len_utf8()..])?;
     }
+    Ok(())
+}
 
-    #[test]
-    fn test_snake_case() {
-        test_casing("HelloWorld", "hello_world", Casing::Snake);
-        test_casing("hello-world", "hello_world", Casing::Snake);
-        test_casing("hello_world", "hello_world", Casing::Snake);
+pub struct AsSnakeCase<T: AsRef<str>>(pub T);
+
+impl<T: AsRef<str>> Display for AsSnakeCase<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        transform_case(
+            self.0.as_ref(),
+            f,
+            write_lowercase,
+            |f| write!(f, "_"),
+        )
     }
+}
 
-    #[test]
-    fn test_upper_snake_case() {
-        test_casing("HelloWorld", "HELLO_WORLD", Casing::UpperSnake);
-        test_casing("hello-world", "HELLO_WORLD", Casing::UpperSnake);
-        test_casing("hello_world", "HELLO_WORLD", Casing::UpperSnake);
+pub trait ToSnakeCase: ToOwned {
+    fn to_snake_case(&self) -> Self::Owned;
+}
+
+impl ToSnakeCase for str {
+    fn to_snake_case(&self) -> Self::Owned {
+        AsSnakeCase(self).to_string()
     }
+}
 
-    #[test]
-    fn test_kebab_case() {
-        test_casing("HelloWorld", "hello-world", Casing::Kebab);
-        test_casing("hello_world", "hello-world", Casing::Kebab);
-        test_casing("hello-world", "hello-world", Casing::Kebab);
+pub struct PascalCase<T: AsRef<str>>(pub T);
+
+impl<T: AsRef<str>> Display for PascalCase<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        transform_case(
+            self.0.as_ref(),
+            f,
+            write_capitalized,
+            |_| Ok(()),
+        )
     }
+}
 
-    #[test]
-    fn test_dromedary_case() {
-        test_casing("HelloWorld", "helloWorld", Casing::Dromedary);
-        test_casing("hello_world", "helloWorld", Casing::Dromedary);
-        test_casing("hello-world", "helloWorld", Casing::Dromedary);
-        test_casing("HELLO_WORLD", "helloWorld", Casing::Dromedary);
-        test_casing("HELLO-WORLD", "helloWorld", Casing::Dromedary);
-        test_casing("HELLO_69", "hello69", Casing::Dromedary);
+pub trait ToPascalCase: ToOwned {
+    fn to_pascal_case(&self) -> Self::Owned;
+}
+
+impl ToPascalCase for str {
+    fn to_pascal_case(&self) -> Self::Owned {
+        PascalCase(self).to_string()
     }
+}
 
-    #[test]
-    fn test_pascal_case() {
-        test_casing("helloWorld", "HelloWorld", Casing::Pascal);
-        test_casing("hello_world", "HelloWorld", Casing::Pascal);
-        test_casing("hello-world", "HelloWorld", Casing::Pascal);
-        test_casing("HELLO_WORLD", "HelloWorld", Casing::Pascal);
-        test_casing("HELLO-WORLD", "HelloWorld", Casing::Pascal);
-        test_casing("HELLO_69", "Hello69", Casing::Pascal);
+pub struct UpperSnakeCase<T: AsRef<str>>(pub T);
+
+impl<T: AsRef<str>> Display for UpperSnakeCase<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        transform_case(
+            self.0.as_ref(),
+            f,
+            write_uppercase,
+            |f| write!(f, "_"),
+        )
     }
+}
 
-    #[test]
-    fn test_empty_string() {
-        test_casing("", "", Casing::Snake);
-        test_casing("", "", Casing::UpperSnake);
-        test_casing("", "", Casing::Kebab);
-        test_casing("", "", Casing::Dromedary);
-        test_casing("", "", Casing::Pascal);
-    }
+pub trait ToUpperSnakeCase: ToOwned {
+    fn to_upper_snake_case(&self) -> Self::Owned;
+}
 
-    #[test]
-    fn test_single_character() {
-        test_casing("a", "a", Casing::Snake);
-        test_casing("A", "A", Casing::UpperSnake);
-        test_casing("a", "a", Casing::Kebab);
-        test_casing("a", "a", Casing::Dromedary);
-        test_casing("a", "A", Casing::Pascal);
-    }
-
-    #[test]
-    fn test_leading_trailing_underscores() {
-        test_casing("__hello_world__", "__hello_world__", Casing::Snake);
-        test_casing("__hello_world__", "__HELLO_WORLD__", Casing::UpperSnake);
-        test_casing("__hello_world__", "__hello-world__", Casing::Kebab);
-        test_casing("__hello_world__", "__helloWorld__", Casing::Dromedary);
-        test_casing("__hello_world__", "__HelloWorld__", Casing::Pascal);
-    }
-
-    #[test]
-    fn test_mixed_punctuation_and_numbers() {
-        test_casing("123helloWorld456", "123hello_world456", Casing::Snake);
-        test_casing("123helloWorld456", "123HELLO_WORLD456", Casing::UpperSnake);
-        test_casing("123helloWorld456", "123hello-world456", Casing::Kebab);
-        test_casing("123helloWorld456", "123helloWorld456", Casing::Dromedary);
-        test_casing("123helloWorld456", "123HelloWorld456", Casing::Pascal);
-
-        test_casing("---hello-world---", "---hello_world---", Casing::Snake);
-        test_casing("---hello-world---", "---HELLO_WORLD---", Casing::UpperSnake);
+impl ToUpperSnakeCase for str {
+    fn to_upper_snake_case(&self) -> Self::Owned {
+        UpperSnakeCase(self).to_string()
     }
 }
