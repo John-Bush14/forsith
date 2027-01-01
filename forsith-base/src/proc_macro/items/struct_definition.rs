@@ -131,7 +131,7 @@ impl StructFields {
                 attributes: &f.field.attributes,
             }),
             Self::Tuple(fields) => fields.get(index).map(|f| StructField {
-                name: TokenTree::Literal(Literal::Integer(index, None)),
+                name: TokenTree::Literal(Literal::Integer(index as isize, None)),
                 ty: &f.ty,
                 visibility: &f.visibility,
                 attributes: &f.attributes,
@@ -149,7 +149,7 @@ impl StructFields {
                 attributes: &mut f.field.attributes,
             }),
             Self::Tuple(fields) => fields.get_mut(index).map(|f| StructFieldMut {
-                name: TokenTree::Literal(Literal::Integer(index, None)),
+                name: TokenTree::Literal(Literal::Integer(index as isize, None)),
                 ty: &mut f.ty,
                 visibility: &mut f.visibility,
                 attributes: &mut f.attributes,

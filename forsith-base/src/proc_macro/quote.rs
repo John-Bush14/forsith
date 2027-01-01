@@ -31,7 +31,7 @@ macro_rules! quote_tree {
         [$crate::proc_macro::Group::new($crate::proc_macro::Delimiter::Bracket, quote!($($tt)*))]
     }};
     ($lit:literal) => {{
-        [$crate::proc_macro::Literal::from($lit)]
+        [$crate::proc_macro::Literal::try_from($lit).expect("Literal must be convertible to a proc_macro::Literal")]
     }};
     ($punct:tt) => {{
         let puncts = stringify!($punct);

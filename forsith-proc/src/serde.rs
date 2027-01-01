@@ -103,7 +103,7 @@ impl Serializes {
             },
             Self::Seq(vts) => {
                 let mut body = quote! {
-                    let mut seq = <__S as serde::SeqSerialize>::serialize_seq(Some((@ Literal::Integer(vts.len(), None))), (@ arg))?;
+                    let mut seq = <__S as serde::SeqSerialize>::serialize_seq(Some((@ Literal::Integer(vts.len() as isize, None))), (@ arg))?;
                 };
 
                 for vt in vts {
@@ -123,7 +123,7 @@ impl Serializes {
             }
             Self::Map(kvs) => {
                 let mut body = quote! {
-                    let mut map = <__S as serde::MapSerialize>::serialize_map(Some((@ Literal::Integer(kvs.len(), None))), (@ arg))?;
+                    let mut map = <__S as serde::MapSerialize>::serialize_map(Some((@ Literal::Integer(kvs.len() as isize, None))), (@ arg))?;
                 };
 
                 for (k, v) in kvs {

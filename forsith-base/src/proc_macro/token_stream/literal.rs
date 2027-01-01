@@ -6,7 +6,7 @@ use alloc::ffi::CString;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Literal {
     Char(char),
-    Integer(usize, Option<IntegerSuffix>),
+    Integer(isize, Option<IntegerSuffix>),
     Float(f64, Option<FloatSuffix>),
     Str(String),
     ByteStr(Vec<u8>),
@@ -90,7 +90,7 @@ impl From<proc_macro::Literal> for Literal {
             if l.to_string().ends_with(suffix.as_str()) {
                 let value =
                     l.to_string()[..l.to_string().len() - suffix.as_str().len()].to_string();
-                if let Ok(i) = value.parse::<usize>() {
+                if let Ok(i) = value.parse::<isize>() {
                     return Self::Integer(i, Some(*suffix));
                 }
             }
@@ -109,12 +109,12 @@ impl From<proc_macro::Literal> for Literal {
         let s = l.to_string();
         let no_underscore = s.chars().filter(|&c| c != '_').collect::<String>();
         #[allow(clippy::option_if_let_else)]
-        if let Ok(i) = no_underscore.parse::<usize>() {
+        if let Ok(i) = no_underscore.parse::<isize>() {
             Self::Integer(i, None)
         } else if let Ok(c) = s.parse::<char>() {
             Self::Char(c)
         } else if &s[..2] == "0x"
-            && let Ok(i) = usize::from_str_radix(&no_underscore[2..], 16)
+            && let Ok(i) = isize::from_str_radix(&no_underscore[2..], 16)
         {
             Self::Integer(i, None)
         } else if let Ok(f) = no_underscore.parse::<f64>() {
@@ -151,7 +151,10 @@ impl From<Literal> for proc_macro::Literal {
                         .expect("Literal with suffix u32 must be valid u32"),
                 ),
                 IntegerSuffix::U64 => Self::u64_suffixed(i as u64),
-                IntegerSuffix::Usize => Self::usize_suffixed(i),
+                IntegerSuffix::Usize => Self::usize_suffixed(
+                    i.try_into()
+                        .expect("Literal with suffix usize must be valid usize"),
+                ),
                 IntegerSuffix::I8 => Self::i8_suffixed(
                     i.try_into()
                         .expect("Literal with suffix i8 must be valid i8"),
@@ -168,12 +171,9 @@ impl From<Literal> for proc_macro::Literal {
                     i.try_into()
                         .expect("Literal with suffix i64 must be valid i64"),
                 ),
-                IntegerSuffix::Isize => Self::isize_suffixed(
-                    i.try_into()
-                        .expect("Literal with suffix isize must be valid isize"),
-                ),
+                IntegerSuffix::Isize => Self::isize_suffixed(i),
             },
-            Literal::Integer(i, None) => Self::usize_unsuffixed(i),
+            Literal::Integer(i, None) => Self::isize_unsuffixed(i),
             Literal::Float(f, Some(suffix)) =>
             {
                 #[allow(clippy::cast_possible_truncation)]
@@ -199,9 +199,17 @@ impl From<&str> for Literal {
     }
 }
 
-impl From<usize> for Literal {
-    fn from(i: usize) -> Self {
+impl From<isize> for Literal {
+    fn from(i: isize) -> Self {
         Self::Integer(i, None)
+    }
+}
+
+impl TryFrom<usize> for Literal {
+    type Error = ();
+
+    fn try_from(value: usize) -> Result<Self, Self::Error> {
+        isize::try_from(value).map_or(Err(()), |i| Ok(Self::Integer(i, None)))
     }
 }
 
