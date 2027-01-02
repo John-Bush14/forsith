@@ -60,7 +60,7 @@ where
         for _ in 0..self.distribution.capacity() {
             self.buffer.clear();
             self.buffer.extend(samples.iter().map(|_| {
-                let index = SimpleRng::random() as usize % samples.len();
+                let index = <SimpleRng as Rng<u64>>::random() as usize % samples.len();
                 samples[index].clone()
             }));
             let result = (self.f)(&self.buffer);

@@ -1493,7 +1493,7 @@ mod btree_tests {
         let mut cursor = btree.lower_bound(Bound::Unbounded).unwrap();
         let mut i = 0;
         for _ in 0..10000 {
-            if SimpleRng::random() % 2 == 0 {
+            if <SimpleRng as Rng<u64>>::random() % 2 == 0 {
                 i -= 1;
 
                 println!("back_inorder: i = {i}");
@@ -1653,10 +1653,10 @@ mod btree_tests {
         let mut std = std::collections::BTreeMap::new();
 
         for _ in 0..10000 {
-            let key = SimpleRng::random() % 255;
-            let value = SimpleRng::random();
+            let key = <SimpleRng as Rng<u64>>::random() % 255;
+            let value: u64 = SimpleRng::random();
 
-            match SimpleRng::random() % 3 {
+            match <SimpleRng as Rng<u64>>::random() % 3 {
                 0 => assert_eq!(btree.insert(key, value), std.insert(key, value)),
                 1 => assert_eq!(btree.remove(&key), std.remove(&key)),
                 2 => assert_eq!(btree.get(&key), std.get(&key)),

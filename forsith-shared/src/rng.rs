@@ -7,6 +7,12 @@ pub trait Rng<T> {
 
 #[derive(Default)]
 pub struct SimpleRng;
+impl Rng<f64> for SimpleRng {
+    fn random() -> f64 {
+        <Self as Rng<u64>>::random() as f64 / u64::MAX as f64
+    }
+}
+
 impl Rng<u64> for SimpleRng {
     fn random() -> u64 {
         #[cfg(not(miri))]
