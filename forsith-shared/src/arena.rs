@@ -32,15 +32,14 @@ impl<'arena, T: Default + Copy> Arena<'arena, T> {
     // grow_if_needed makes sure that chunks is never empty and that there
     // is enough space in the last chunk for buf, so unwrap and from_raw_parts_mut are safe here.
     #[allow(clippy::missing_panics_doc)]
-    pub fn alloc(&mut self, buf: &[T]) -> &'arena mut [T] {
-        self.grow_if_needed(buf.len());
+    pub fn alloc(&mut self, len: usize) -> &'arena mut [T] {
+        self.grow_if_needed(len);
 
         let chunk = self.chunks.last_mut().unwrap();
         let slice = unsafe {
-            slice::from_raw_parts_mut(chunk.as_mut_ptr().add(self.index), buf.len()) // for lifetime
+            slice::from_raw_parts_mut(chunk.as_mut_ptr().add(self.index), len) // for lifetime
         };
         self.index += slice.len();
-        slice.copy_from_slice(buf);
 
         slice
     }
@@ -48,7 +47,8 @@ impl<'arena, T: Default + Copy> Arena<'arena, T> {
 
 impl<'arena> Arena<'arena, u8> {
     pub fn alloc_str(&mut self, s: &str) -> &'arena mut str {
-        let bytes = self.alloc(s.as_bytes());
+        let bytes = self.alloc(s.len());
+        bytes.copy_from_slice(s.as_bytes());
         unsafe { core::str::from_utf8_unchecked_mut(bytes) }
     }
 }
