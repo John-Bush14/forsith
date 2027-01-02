@@ -18,20 +18,30 @@ pub trait Benchmark {
 
 mod wallclock;
 
-#[derive(Default)]
 pub struct Bencher {
     pub wallclock: wallclock::Wallclock,
+    pub filter: Option<String>,
 }
 
 impl Bencher {
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            wallclock: wallclock::Wallclock::new(),
+            filter: std::env::args().nth(1),
+        }
     }
 
     pub fn bench<F>(&mut self, name: &str, f: F)
     where
         F: FnMut(),
     {
+        if let Some(filter) = &self.filter
+            && !name.contains(filter)
+        {
+            return;
+        }
+
         let reporter = Reporter(name.to_string());
 
         self.wallclock.bench(name, f, &reporter);
@@ -42,6 +52,12 @@ impl Bencher {
         S: FnMut() -> T,
         F: FnMut(T),
     {
+        if let Some(filter) = &self.filter
+            && !name.contains(filter)
+        {
+            return;
+        }
+
         let reporter = Reporter(name.to_string());
 
         self.wallclock.bench_with_setup(name, setup, f, &reporter);
