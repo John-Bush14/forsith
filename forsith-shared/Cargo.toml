@@ -10,3 +10,10 @@ forsith-proc = { path = "../forsith-proc" }
 [features]
 std = []
 default = ["std"]
+
+[dev-dependencies]
+forsith-bench = { path = "../forsith-bench" }
+
+[[bench]]
+name = "interner"
+harness = false
