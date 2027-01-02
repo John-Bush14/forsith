@@ -108,7 +108,11 @@ impl Wallclock {
         let mut iterations = 1u32;
         let mut elapsed = Duration::ZERO;
         while elapsed < self.warmup_time {
-            elapsed += bench(iterations as usize);
+            // Include the time taken to run the benchmark so actual time taken can be correctly
+            // estimated to be inside the measurement limits.
+            let start = std::time::Instant::now();
+            let _ = bench(iterations as usize);
+            elapsed += start.elapsed();
 
             iterations = iterations
                 .checked_mul(2)
