@@ -35,7 +35,7 @@ const REGISTRY: &str =
     "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/refs/heads/main/xml/vk.xml";
 
 fn main() {
-    // println!("cargo::rerun-if-changed=generation/main.rs");
+    println!("cargo::rerun-if-changed=generation/main.rs");
 
     let registry = ureq::get(REGISTRY)
         .call()
