@@ -43,4 +43,18 @@ mod tests {
         assert_eq!("aabbcc".find_singular_char('c'), None);
         assert_eq!("aabbcc".find_singular_char('d'), None);
     }
+
+    #[test]
+    fn test_replace_end() {
+        let mut s = String::from("Hello, world!");
+        s.replace_end(6, "JohnBush!");
+        assert_eq!(s, "Hello, JohnBush!");
+    }
+
+    #[test]
+    #[should_panic(expected = "String length is less than n")]
+    fn test_replace_end_error() {
+        let mut s = String::from("Hello");
+        s.replace_end(10, "World");
+    }
 }
