@@ -20,7 +20,7 @@ mod wallclock;
 
 #[derive(Default)]
 pub struct Bencher {
-    wallclock: wallclock::Wallclock,
+    pub wallclock: wallclock::Wallclock,
 }
 
 impl Bencher {

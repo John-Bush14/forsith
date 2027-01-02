@@ -2,6 +2,7 @@ use crate::{Benchmark, Reporter};
 use forsith_proc::IsVariant;
 use forsith_shared::escape::{BRIGHT_BLACK as GREY, RESET};
 use forsith_shared::math::{Bootstrapper, least_squares};
+use std::fmt::format;
 use std::time::Duration;
 
 pub struct Wallclock {
@@ -9,6 +10,7 @@ pub struct Wallclock {
     pub warmup_time: Duration,
     pub measurement_limits: Duration,
     pub samples: usize,
+    pub throughput: Option<(usize, String)>,
 }
 
 impl Default for Wallclock {
@@ -24,6 +26,7 @@ impl Wallclock {
             warmup_time: Duration::from_secs(3),
             measurement_limits: Duration::from_secs(5),
             samples: 100,
+            throughput: None,
         }
     }
 
@@ -84,7 +87,7 @@ impl Benchmark for Wallclock {
                     start.elapsed()
                 };
 
-                unsafe {setups.set_len(0)};
+                unsafe { setups.set_len(0) };
 
                 elapsed
             },
@@ -133,11 +136,38 @@ impl Wallclock {
 
         let [l, m, u] = self.analyzer.analyze_samples(&samples, sampling);
 
-        reporter.finish(&format!(
+        let mut finish = format!(
             "time: [{GREY}{:?} - {RESET}{:?} {GREY}- {:?}{RESET}]",
             l, m, u
-        ));
+        );
+
+        if let Some((throughput, ref unit)) = self.throughput {
+            let [l, m, u] = [l, m, u]
+                .map(|d| throughput as f64 / d.as_secs_f64())
+                .map(scale_with_si_prefix)
+                .map(|(f, p)| format!("{f:.3}{p}"));
+
+            finish.push_str(&format!(
+                "\nthroughput: [{GREY}{l} - {RESET}{m} {GREY}- {u}{RESET}] {unit}/s",
+            ));
+        }
+
+        reporter.finish(&finish);
     }
+}
+
+const SI_PREFIXES: [&str; 11] = ["p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E"];
+const SI_PREFIXES_BASE_INDEX: usize = 4;
+
+fn scale_with_si_prefix(value: f64) -> (f64, &'static str) {
+    let mut order = value.log10().div_euclid(3.0) as isize;
+    order = order.clamp(-4, 6);
+
+    let prefix = SI_PREFIXES[(order + SI_PREFIXES_BASE_INDEX as isize) as usize];
+
+    let scaled_value = value / 10f64.powi((order * 3) as i32);
+
+    (scaled_value, prefix)
 }
 
 pub struct WallclockAnalyzer {
