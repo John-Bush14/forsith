@@ -1,10 +1,11 @@
-use core::fmt::Display;
-
+use core::{fmt::Display, hash::Hash, ptr};
 use forsith_proc::{Deref, DerefMut};
-
 use crate::{
     arena::Arena,
-    collections::{Map, hashmap::HashMap},
+    collections::{
+        Map,
+        hashmap::{Equivalent, HashMap},
+    },
 };
 
 pub use forsith_proc::paste;
@@ -59,9 +60,69 @@ impl PartialEq<InternedString<'_>> for &str {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Copy)]
+struct PascalStr<'a>(&'a usize);
+
+const L: usize = core::mem::size_of::<usize>();
+
+impl Hash for PascalStr<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
+    }
+}
+
+impl PartialEq for PascalStr<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.as_bytes() == other.as_bytes()
+    }
+}
+
+impl<'a> Equivalent<PascalStr<'a>> for str {
+    fn equivalent(&self, key: &PascalStr<'a>) -> bool {
+        self.len() == key.len() && self.as_bytes() == key.as_bytes()
+    }
+}
+
+impl<'a> PascalStr<'a> {
+    const fn as_str(self) -> &'a str {
+        unsafe {
+            std::str::from_utf8_unchecked(std::slice::from_raw_parts(
+                ptr::from_ref(self.0).cast::<u8>().add(L),
+                self.len(),
+            ))
+        }
+    }
+
+    #[inline]
+    const fn as_bytes(self) -> &'a [u8] {
+        unsafe { std::slice::from_raw_parts(ptr::from_ref(self.0).cast::<u8>().add(L), self.len()) }
+    }
+
+    #[inline]
+    const fn len(self) -> usize {
+        *self.0
+    }
+
+    #[allow(clippy::cast_ptr_alignment)]
+    fn new_in_arena<'b, 'arena>(arena: &'b mut Arena<'arena, u8>, s: &str) -> PascalStr<'arena> {
+        let len = s.len();
+
+        let (len_buf, buf) = arena
+            .alloc(L + s.len().next_multiple_of(align_of::<usize>()))
+            .split_at_mut(L);
+
+        len_buf.copy_from_slice(&len.to_ne_bytes());
+        buf[..len].copy_from_slice(s.as_bytes());
+
+        PascalStr::<'arena>(unsafe { &*len_buf.as_ptr().cast::<usize>() })
+    }
+
+    const EMPTY: Self = Self(&0);
+}
+
+#[derive(Default)]
 pub struct StringInterner<'arena> {
-    key_map: HashMap<&'arena str, ()>,
+    key_map: HashMap<PascalStr<'arena>, ()>,
     arena: Arena<'arena, u8>,
 }
 
@@ -73,7 +134,7 @@ impl<'arena> StringInterner<'arena> {
 
     pub fn interned<'a>(&'a mut self, s: &'a str) -> InternedString<'arena> {
         match self.key_map.get_kv(s) {
-            Some((interned, ())) => InternedString(interned),
+            Some((str, ())) => InternedString(str.as_str()),
             None => self.intern(s),
         }
     }
@@ -92,18 +153,18 @@ impl<'arena> StringInterner<'arena> {
     }
 
     fn intern<'a>(&'a mut self, s: &'a str) -> InternedString<'arena> {
-        let str = self.arena.alloc_str(s);
+        let str = PascalStr::new_in_arena(&mut self.arena, s);
 
         if self.key_map.growth_left() == 0 {
-            self.key_map.insert("", ());
+            self.key_map.insert(PascalStr::EMPTY, ());
 
             if s.is_empty() {
-                return InternedString("");
+                return InternedString(PascalStr::EMPTY.as_str());
             }
         }
 
         self.key_map.insert(str, ());
-        InternedString(str)
+        InternedString(str.as_str())
     }
 }
 
