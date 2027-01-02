@@ -36,6 +36,16 @@ impl Bencher {
 
         self.wallclock.bench(name, f, &reporter);
     }
+
+    pub fn bench_with_setup<T, S, F>(&mut self, name: &str, setup: S, f: F)
+    where
+        S: FnMut() -> T,
+        F: FnMut(T),
+    {
+        let reporter = Reporter(name.to_string());
+
+        self.wallclock.bench_with_setup(name, setup, f, &reporter);
+    }
 }
 
 pub struct Reporter(String);

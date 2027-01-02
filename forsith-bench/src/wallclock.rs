@@ -40,17 +40,72 @@ impl Wallclock {
 }
 
 impl Benchmark for Wallclock {
-    fn bench(&mut self, _id: &str, mut f: impl FnMut(), reporter: &Reporter) {
+    fn bench(&mut self, id: &str, mut f: impl FnMut(), reporter: &Reporter) {
+        self.bench_with_iterations(
+            id,
+            |i| {
+                let start = std::time::Instant::now();
+                for _ in 0..i {
+                    f();
+                }
+                start.elapsed()
+            },
+            reporter,
+        );
+    }
+
+    fn bench_with_setup<T>(
+        &mut self,
+        id: &str,
+        mut setup: impl FnMut() -> T,
+        mut f: impl FnMut(T),
+        reporter: &Reporter,
+    ) {
+        let mut setups = vec![];
+
+        self.bench_with_iterations(
+            id,
+            move |iterations| {
+                for _ in 0..iterations {
+                    setups.push(setup());
+                }
+
+                assert_eq!(setups.len(), iterations);
+
+                let elapsed = unsafe {
+                    let end = setups.as_ptr().add(iterations);
+                    let mut ptr = setups.as_ptr();
+                    let start = std::time::Instant::now();
+                    while ptr < end {
+                        f(ptr.read());
+                        ptr = ptr.add(1);
+                    }
+
+                    start.elapsed()
+                };
+
+                unsafe {setups.set_len(0)};
+
+                elapsed
+            },
+            reporter,
+        );
+    }
+}
+
+impl Wallclock {
+    fn bench_with_iterations(
+        &mut self,
+        _id: &str,
+        mut bench: impl FnMut(usize) -> Duration,
+        reporter: &Reporter,
+    ) {
         reporter.start(&format!("Warming up for {:?}...", self.warmup_time));
 
         let mut iterations = 1u32;
         let mut elapsed = Duration::ZERO;
         while elapsed < self.warmup_time {
-            let start = std::time::Instant::now();
-            for _ in 0..iterations {
-                f();
-            }
-            elapsed += start.elapsed();
+            elapsed += bench(iterations as usize);
 
             iterations = iterations
                 .checked_mul(2)
@@ -73,11 +128,7 @@ impl Benchmark for Wallclock {
         ));
 
         for iterations in sampling.iter(self.samples) {
-            let start = std::time::Instant::now();
-            for _ in 0..iterations {
-                f();
-            }
-            samples.push((start.elapsed(), iterations));
+            samples.push((bench(iterations), iterations));
         }
 
         let [l, m, u] = self.analyzer.analyze_samples(&samples, sampling);
@@ -86,16 +137,6 @@ impl Benchmark for Wallclock {
             "time: [{GREY}{:?} - {RESET}{:?} {GREY}- {:?}{RESET}]",
             l, m, u
         ));
-    }
-
-    fn bench_with_setup<T>(
-        &mut self,
-        _id: &str,
-        _setup: impl FnMut() -> T,
-        _f: impl FnMut(T),
-        _reporter: &Reporter,
-    ) {
-        todo!()
     }
 }
 
